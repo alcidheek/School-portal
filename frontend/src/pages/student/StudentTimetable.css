@@ -1,0 +1,141 @@
+.student-timetable {
+  padding: 18px 20px 28px;
+  color: #071c50;
+  background: #f5f8fc;
+}
+
+.student-timetable__banner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 158px;
+  overflow: hidden;
+  padding: 25px 34px;
+  border-radius: 12px;
+  background: #063c8b url("../../assets/blueprint-school-banner.png") center right / cover;
+  color: #fff;
+}
+
+.student-timetable__banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #063c8b 0%, #0755a6e8 40%, #05234488 100%);
+}
+
+.student-timetable__banner > div {
+  position: relative;
+}
+
+.student-timetable__banner h1 {
+  margin: 0 0 5px;
+  font-size: clamp(23px, 2.2vw, 30px);
+}
+
+.student-timetable__banner p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.student-timetable__art { display: none; }
+.student-timetable__art svg { width: 64px; height: 64px; }
+
+.student-timetable__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin: 20px 0;
+  padding: 16px 20px;
+  border: 1px solid #dce5f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.student-timetable button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #c8d6e8;
+  border-radius: 7px;
+  color: #123c72;
+  background: #fff;
+  font: inherit;
+}
+
+.student-timetable button { cursor: pointer; }
+
+.student-timetable button:focus-visible,
+.student-timetable__scroll:focus-visible {
+  outline: 3px solid #1769d2;
+  outline-offset: 3px;
+}
+
+.student-timetable__scroll {
+  overflow-x: auto;
+  border: 1px solid #dce5f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.student-timetable table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.student-timetable th,
+.student-timetable td {
+  padding: 14px;
+  border-right: 1px solid #e2e9f2;
+  border-bottom: 1px solid #e2e9f2;
+  text-align: center;
+}
+
+.student-timetable thead th { background: #eaf2fc; }
+.student-timetable tr > :last-child { border-right: 0; }
+.student-timetable tbody tr:last-child > * { border-bottom: 0; }
+
+.student-timetable tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 145px;
+  background: #f0f5fc;
+}
+
+.student-timetable__lesson {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 10px;
+  border-radius: 8px;
+  color: #102d52;
+  background: #e3efff;
+  overflow-wrap: anywhere;
+}
+
+.student-timetable__lesson + .student-timetable__lesson { margin-top: 8px; }
+.student-timetable__lesson--green { background: #e0f3e6; }
+.student-timetable__lesson--purple { background: #eee5fa; }
+.student-timetable__lesson--gold { background: #fff2cc; }
+.student-timetable__empty { color: #63758b; }
+
+.student-timetable__state {
+  padding: 24px;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.student-timetable__error { color: #9a2424; }
+.student-timetable__warning { color: #795000; }
+
+@media (max-width: 700px) {
+  .student-timetable { padding: 14px 12px 24px; }
+  .student-timetable__banner { padding: 24px 20px; }
+  .student-timetable__art svg { width: 40px; height: 40px; }
+}

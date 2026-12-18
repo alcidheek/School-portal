@@ -1,0 +1,285 @@
+
+/* =========================================
+   BLUEPRINT TEACHER TOPBAR
+========================================= */
+
+.teacher-topbar-left,
+.teacher-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.teacher-topbar-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.teacher-topbar-right {
+  flex-shrink: 0;
+  gap: 20px;
+}
+
+.teacher-topbar-icon-button svg {
+  width: 24px;
+  height: 24px;
+}
+/* SIDEBAR TOGGLE */
+
+.teacher-topbar-toggle,
+.teacher-topbar-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  color: #d7e9fb;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.teacher-topbar-toggle:hover,
+.teacher-topbar-icon-button:hover {
+  background: #123c62;
+}
+
+/* SEARCH BAR */
+
+.teacher-topbar-search {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: min(100%, 520px);
+  padding: 11px 15px;
+  color: #a5c5e8;
+  background: #0a3159;
+  border: 1px solid #1b4b78;
+  border-radius: 9px;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease;
+}
+
+.teacher-topbar-search:focus-within {
+  border-color: #4a9df6;
+}
+
+.teacher-topbar-search input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  color: #ffffff;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+}
+
+.teacher-topbar-search input::placeholder {
+  color: #8daac8;
+}
+
+/* NOTIFICATIONS */
+
+.teacher-topbar-notification,
+.teacher-topbar-account {
+  position: relative;
+}
+
+.teacher-topbar-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  background: #ee435b;
+  color: #ffffff;
+  border: 2px solid #06213a;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* TEACHER PROFILE */
+
+.teacher-topbar-account-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 9px;
+  color: #e8f3ff;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.teacher-topbar-account-button:hover {
+  background: #123c62;
+}
+
+.teacher-topbar-avatar {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #176cce;
+  color: #ffffff;
+  overflow: hidden;
+}
+
+.teacher-topbar-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.teacher-topbar-account-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.teacher-topbar-account-text strong {
+  color: #f5f9ff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.teacher-topbar-account-text span {
+  color: #9cb8d4;
+  font-size: 13px;
+}
+
+/* DROPDOWN MENUS */
+
+.teacher-topbar-dropdown {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 270px;
+  padding: 17px;
+  box-sizing: border-box;
+  background: #082840;
+  border: 1px solid #28608c;
+  border-radius: 11px;
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+}
+
+.teacher-topbar-dropdown strong {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.teacher-topbar-dropdown p {
+  color: #afc5db;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+
+.teacher-topbar-dropdown a {
+  display: block;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 7px;
+  color: #89c4ff;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.teacher-topbar-dropdown a:hover {
+  background: #123e66;
+}
+
+.teacher-topbar-dropdown.account-dropdown {
+  width: 185px;
+  padding: 7px;
+}
+
+.teacher-topbar-dropdown.account-dropdown a {
+  margin: 0;
+  color: #d6e9fb;
+}
+
+/* ACCESSIBILITY */
+
+.teacher-topbar-toggle:focus-visible,
+.teacher-topbar-icon-button:focus-visible,
+.teacher-topbar-account-button:focus-visible,
+.teacher-topbar-dropdown a:focus-visible {
+  outline: 2px solid #81bbff;
+  outline-offset: 3px;
+}
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 900px) {
+  .teacher-topbar-left,
+  .teacher-topbar-right {
+    gap: 10px;
+  }
+
+  .teacher-topbar-search {
+    width: min(100%, 360px);
+  }
+}
+
+@media (max-width: 700px) {
+  .teacher-topbar-left,
+  .teacher-topbar-right {
+    gap: 7px;
+  }
+
+  .teacher-topbar-search {
+    width: 100%;
+    padding: 10px;
+  }
+
+  .teacher-topbar-account-text {
+    display: none;
+  }
+
+  .teacher-topbar-account-button {
+    padding: 4px;
+    gap: 5px;
+  }
+
+  .teacher-topbar-dropdown {
+    width: min(270px, calc(100vw - 30px));
+  }
+}
+
+@media (max-width: 420px) {
+  .teacher-topbar-search input {
+    font-size: 12px;
+  }
+
+  .teacher-topbar-avatar {
+    width: 34px;
+    height: 34px;
+  }
+
+  .teacher-topbar-toggle,
+  .teacher-topbar-icon-button {
+    width: 36px;
+    height: 36px;
+  }
+}

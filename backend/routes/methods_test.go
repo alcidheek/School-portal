@@ -18,7 +18,7 @@ func TestAllRouteMethods(t *testing.T) {
 	for _, route := range []struct{ path, methods string }{
 		{"/auth/logout", "POST"}, {"/auth/register", "POST"}, {"/auth/login", "POST"}, {"/auth/forgot-password", "POST"}, {"/auth/reset-password", "POST"},
 		{"/api/v1/me", "GET"}, {"/api/v1/me/email", "PATCH"}, {"/api/v1/me/password", "PATCH"}, {"/api/v1/admin/test", "GET"},
-		{"/api/v1/admin/users", "GET"}, {"/api/v1/admin/users/" + id, "GET PATCH"},
+		{"/api/v1/admin/users", "GET"}, {"/api/v1/admin/users/" + id, "GET PATCH DELETE"},
 		{"/api/v1/admin/academic-sessions", "GET POST"}, {"/api/v1/admin/academic-sessions/" + id + "/activate", "PATCH"},
 		{"/api/v1/admin/academic-sessions/" + id + "/active-term", "GET"}, {"/api/v1/admin/academic-sessions/" + id + "/term", "PATCH"},
 		{"/api/v1/admin/academic-sessions/" + id + "/terms", "GET"},

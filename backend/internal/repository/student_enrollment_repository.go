@@ -17,6 +17,50 @@ func NewStudentEnrollmentRepository(db *sql.DB) *StudentEnrollmentRepository {
 	return &StudentEnrollmentRepository{db: db}
 }
 
+// GetStudentCurrentClass reads the student's enrollment in the active period.
+func (r *StudentEnrollmentRepository) GetStudentCurrentClass(
+	ctx context.Context,
+	studentID uuid.UUID,
+) (*model.StudentCurrentClass, error) {
+	const query = `
+		SELECT t.id, c.id, c.name, s.id, s.name, teacher.id, teacher.full_name, teacher.phone
+		FROM student_enrollments e
+		JOIN academic_sessions s ON s.id = e.academic_session_id AND s.is_active
+		JOIN terms t ON t.id = e.term_id
+		  AND t.academic_session_id = s.id AND t.is_active
+		JOIN classes c ON c.id = e.class_id
+		LEFT JOIN class_teacher_assignments a
+		  ON a.class_id = e.class_id
+		  AND a.academic_session_id = e.academic_session_id
+		  AND a.term_id = e.term_id
+		LEFT JOIN users teacher ON teacher.id = a.teacher_id
+		WHERE e.student_id = $1
+	`
+
+	var result model.StudentCurrentClass
+	var teacherID uuid.NullUUID
+	var teacherName sql.NullString
+	var teacherPhone sql.NullString
+	err := r.db.QueryRowContext(ctx, query, studentID).Scan(
+		&result.TermID,
+		&result.Class.ID, &result.Class.Name,
+		&result.AcademicSession.ID, &result.AcademicSession.Name,
+		&teacherID, &teacherName, &teacherPhone,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if teacherID.Valid && teacherName.Valid {
+		result.ClassTeacher = &model.StudentClassTeacher{
+			ID: teacherID.UUID, Name: teacherName.String,
+		}
+		if teacherPhone.Valid {
+			result.ClassTeacher.Phone = &teacherPhone.String
+		}
+	}
+	return &result, nil
+}
+
 func (r *StudentEnrollmentRepository) IsStudentEnrolled(
 	ctx context.Context,
 	studentID uuid.UUID,

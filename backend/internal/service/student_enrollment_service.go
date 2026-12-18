@@ -34,6 +34,24 @@ func NewStudentEnrollmentService(
 	}
 }
 
+func (s *StudentEnrollmentService) GetStudentCurrentClass(
+	ctx context.Context,
+	studentID uuid.UUID,
+) (*model.StudentCurrentClass, error) {
+	if _, err := activeAcademicActor(ctx, s.userRepo, studentID, model.RoleStudent); err != nil {
+		return nil, err
+	}
+
+	current, err := s.enrollmentRepo.GetStudentCurrentClass(ctx, studentID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrStudentEnrollmentNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get current student class: %w", err)
+	}
+	return current, nil
+}
+
 func (s *StudentEnrollmentService) EnrollStudent(
 	ctx context.Context,
 	studentID uuid.UUID,

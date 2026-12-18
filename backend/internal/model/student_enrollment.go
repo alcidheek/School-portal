@@ -24,3 +24,18 @@ type StudentEnrollmentDetails struct {
 	Class           EntityReference `json:"class"`
 	AcademicSession EntityReference `json:"academic_session"`
 }
+
+// StudentClassTeacher contains the contact details visible to an assigned student.
+type StudentClassTeacher struct {
+	ID    uuid.UUID `json:"id"`
+	Name  string    `json:"name"`
+	Phone *string   `json:"phone"`
+}
+
+// StudentCurrentClass contains the student's active-term class and teacher.
+type StudentCurrentClass struct {
+	TermID          uuid.UUID            `json:"term_id"`
+	Class           EntityReference      `json:"class"`
+	AcademicSession EntityReference      `json:"academic_session"`
+	ClassTeacher    *StudentClassTeacher `json:"class_teacher"`
+}

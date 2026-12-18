@@ -80,6 +80,12 @@ func (h *MediaHandler) DownloadProfilePicture(w http.ResponseWriter, r *http.Req
 }
 
 func (h *MediaHandler) upload(w http.ResponseWriter, r *http.Request, save func(io.Reader) error, url string) {
+	h.uploadFile(w, r, func(input io.Reader, _ string) error {
+		return save(input)
+	}, url)
+}
+
+func (h *MediaHandler) uploadFile(w http.ResponseWriter, r *http.Request, save func(io.Reader, string) error, url string) {
 	if err := r.Context().Err(); err != nil {
 		writeMediaError(w, err)
 		return
@@ -122,7 +128,7 @@ func (h *MediaHandler) upload(w http.ResponseWriter, r *http.Request, save func(
 		return
 	}
 	defer file.Close()
-	if err := save(file); err != nil {
+	if err := save(file, files[0].Filename); err != nil {
 		writeMediaError(w, err)
 		return
 	}

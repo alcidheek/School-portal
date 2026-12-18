@@ -1,10 +1,11 @@
 
 import { useEffect } from "react";
 
-export function useScrollReveal() {
+export function useScrollReveal(containerSelector = ".admin-dashboard-page", ready = true) {
   useEffect(() => {
+    if (!ready) return;
     const container = document.querySelector(
-      ".admin-dashboard-page"
+      containerSelector
     );
 
     if (!container) return;
@@ -13,7 +14,7 @@ export function useScrollReveal() {
       ".scroll-reveal"
     );
 
-    const reducedMotion = window.matchMedia(
+    const reducedMotion = typeof window.matchMedia !== "function" || window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
 
@@ -50,5 +51,5 @@ export function useScrollReveal() {
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [containerSelector, ready]);
 }

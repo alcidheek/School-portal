@@ -132,9 +132,15 @@ func (s *UserService) ChangePassword(ctx context.Context, id uuid.UUID, currentP
 		return err
 	}
 	defer tx.Rollback()
-	user, err := s.verifyAdminTx(ctx, tx, id)
+	user, err := s.userRepo.GetUserByIDTx(ctx, id, tx)
 	if err != nil {
 		return err
+	}
+	if !user.IsActive {
+		return ErrInactiveAccount
+	}
+	if user.Role != model.RoleAdmin && user.Role != model.RoleTeacher && user.Role != model.RoleStudent {
+		return ErrResourceForbidden
 	}
 	if err = verifyCurrentPassword(user, currentPassword); err != nil {
 		return err

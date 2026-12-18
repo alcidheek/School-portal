@@ -25,3 +25,9 @@ type AttendanceFilter struct {
 	TermID            uuid.UUID
 	Date              string
 }
+
+type AttendanceHistoryEntry struct {
+	Date    string `json:"date"`
+	Present int    `json:"present"`
+	Absent  int    `json:"absent"`
+}

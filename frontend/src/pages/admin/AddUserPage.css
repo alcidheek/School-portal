@@ -150,3 +150,30 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+.add-user-form .student-registration-section {
+  margin: 0;
+  padding-top: 8px;
+  color: #e2e8f0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.add-user-form .form-group textarea {
+  min-height: 110px;
+  padding: 12px 13px;
+  border: 1px solid #263247;
+  border-radius: 8px;
+  outline: none;
+  color: #e2e8f0;
+  background: #0b1220;
+  font: inherit;
+  resize: vertical;
+}
+
+.add-user-form .form-group textarea:focus {
+  border-color: #38bdf8;
+}
+
+.add-user-form input[type="date"] {
+  color-scheme: dark;
+}

@@ -1,0 +1,384 @@
+.teacher-timetable,
+.teacher-timetable * {
+  box-sizing: border-box;
+}
+
+.teacher-timetable {
+  min-width: 0;
+  padding: 24px;
+  color: #edf5ff;
+  background: #041a30;
+}
+
+.teacher-timetable button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.teacher-timetable button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.teacher-timetable :focus-visible {
+  outline: 2px solid #77c6ff;
+  outline-offset: 3px;
+}
+
+.teacher-timetable__heading,
+.teacher-timetable__panel-header,
+.teacher-timetable__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.teacher-timetable__heading {
+  margin-bottom: 18px;
+}
+
+.teacher-timetable__heading > svg {
+  color: #48aeff;
+  flex-shrink: 0;
+}
+
+.teacher-timetable h1 {
+  margin: 0 0 4px;
+  font-size: clamp(23px, 2vw, 29px);
+}
+
+.teacher-timetable__heading p {
+  margin: 0;
+  color: #b6c9de;
+  font-size: 13px;
+}
+
+.teacher-timetable__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: 16px;
+}
+
+.teacher-timetable__main,
+.teacher-timetable__aside {
+  min-width: 0;
+}
+
+.teacher-timetable__aside {
+  display: grid;
+  gap: 14px;
+}
+
+.teacher-timetable__period {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border: 1px solid #23517a;
+  border-radius: 8px;
+  background: #0d2e52;
+  font-size: 12px;
+}
+
+.teacher-timetable__period > svg {
+  color: #8bc9ff;
+}
+
+.teacher-timetable__panel {
+  padding: 16px;
+  border: 1px solid #285170;
+  border-radius: 9px;
+  background: linear-gradient(125deg, #102c49, #061e34);
+}
+
+.teacher-timetable__panel-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.teacher-timetable h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.teacher-timetable__actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.teacher-timetable__actions button,
+.teacher-timetable__retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border: 1px solid #2a6090;
+  border-radius: 6px;
+  color: #edf5ff;
+  background: #092743;
+  font-size: 12px;
+}
+
+.teacher-timetable__actions button[aria-pressed="true"] {
+  background: #0075ed;
+  border-color: #168cff;
+}
+
+.teacher-timetable__scroll {
+  overflow-x: auto;
+}
+
+.teacher-timetable__grid {
+  width: 100%;
+  min-width: 660px;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid #30516e;
+  border-radius: 7px;
+  overflow: hidden;
+  table-layout: fixed;
+}
+
+.teacher-timetable__grid th,
+.teacher-timetable__grid td {
+  border-right: 1px solid #294b69;
+  border-bottom: 1px solid #294b69;
+}
+
+.teacher-timetable__grid tr > :last-child {
+  border-right: 0;
+}
+
+.teacher-timetable__grid tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.teacher-timetable__grid thead th {
+  padding: 10px 5px;
+  background: #193b60;
+  font-size: 12px;
+}
+
+.teacher-timetable__grid thead th:first-child {
+  width: 100px;
+}
+
+.teacher-timetable__grid tbody th {
+  padding: 10px 5px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.teacher-timetable__grid tbody th small {
+  display: block;
+  margin-top: 4px;
+  color: #bdcde0;
+}
+
+.teacher-timetable__grid td {
+  height: 62px;
+  padding: 4px;
+  vertical-align: top;
+}
+
+.teacher-timetable__empty-cell {
+  display: block;
+  padding: 17px 0;
+  text-align: center;
+  color: #9eb5ce;
+}
+
+.teacher-timetable__lesson {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 8px;
+  border: 1px solid var(--lesson-border, #247cca);
+  border-radius: 7px;
+  background: var(--lesson-bg, #0d3a68);
+  color: #f0f7ff;
+}
+
+.teacher-timetable__lesson + .teacher-timetable__lesson {
+  margin-top: 5px;
+}
+
+.teacher-timetable__lesson svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.teacher-timetable__lesson strong,
+.teacher-timetable__lesson small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.teacher-timetable__lesson strong {
+  font-size: 12px;
+}
+
+.teacher-timetable__lesson small {
+  margin-top: 3px;
+  color: #d2e4f5;
+  font-size: 11px;
+}
+
+.teacher-timetable .lesson-blue {
+  --lesson-bg: #0d3a68;
+  --lesson-border: #247cca;
+}
+
+.teacher-timetable .lesson-green {
+  --lesson-bg: #104d3d;
+  --lesson-border: #229768;
+}
+
+.teacher-timetable .lesson-purple {
+  --lesson-bg: #342d64;
+  --lesson-border: #7962c9;
+}
+
+.teacher-timetable .lesson-gold {
+  --lesson-bg: #4d4324;
+  --lesson-border: #a98d37;
+}
+
+.teacher-timetable__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 14px;
+  font-size: 11px;
+}
+
+.teacher-timetable__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.teacher-timetable__legend i {
+  width: 13px;
+  height: 13px;
+  border: 1px solid var(--lesson-border);
+  border-radius: 3px;
+  background: var(--lesson-bg);
+}
+
+.teacher-timetable__date {
+  margin: 6px 0 16px;
+  color: #b8cbdf;
+  font-size: 12px;
+}
+
+.teacher-timetable__today {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teacher-timetable__today {
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+
+.teacher-timetable__load {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.teacher-timetable__load th,
+.teacher-timetable__load td {
+  padding: 9px 7px;
+  border-bottom: 1px solid #284964;
+  text-align: left;
+}
+
+.teacher-timetable__load thead {
+  background: #173a60;
+}
+
+.teacher-timetable__load tfoot {
+  background: #0d4c88;
+  font-weight: 700;
+}
+
+.teacher-timetable__load tr > :last-child {
+  text-align: right;
+}
+
+.teacher-timetable__list-day + .teacher-timetable__list-day {
+  margin-top: 20px;
+}
+
+.teacher-timetable__list-day h3 {
+  margin: 0 0 9px;
+  font-size: 14px;
+}
+
+.teacher-timetable__list-day ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teacher-timetable__message {
+  padding: 18px 0;
+  color: #bdcfe2;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.teacher-timetable__error,
+.teacher-timetable__warning {
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid #9b5368;
+  border-radius: 7px;
+  background: #3b2234;
+  color: #ffd4de;
+  font-size: 13px;
+}
+
+.teacher-timetable__warning {
+  border-color: #8a7534;
+  background: #352f20;
+  color: #f4dfaa;
+}
+
+@media (max-width: 1100px) {
+  .teacher-timetable__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .teacher-timetable__aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .teacher-timetable {
+    padding: 16px;
+  }
+
+  .teacher-timetable__aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .teacher-timetable__panel {
+    padding: 12px;
+  }
+}

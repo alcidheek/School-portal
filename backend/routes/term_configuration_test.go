@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func applyTermMigration(t *testing.T, db *sql.DB) {
@@ -81,6 +82,111 @@ func countTerm(t *testing.T, f *ownershipFixture, table string, term uuid.UUID) 
 	}
 	return n
 }
+
+func activateAttendancePeriod(t *testing.T, f *ownershipFixture) (time.Time, time.Time) {
+	t.Helper()
+	location, err := time.LoadLocation("Africa/Lagos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().In(location)
+	start := today.AddDate(0, 0, -14)
+	end := today.AddDate(0, 0, 14)
+	if _, err := f.db.Exec(`UPDATE academic_sessions SET is_active=FALSE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE terms SET is_active=FALSE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE academic_sessions SET start_date=$2,end_date=$3,is_active=TRUE,last_active_term_id=$4 WHERE id=$1`, f.ids["sessionA"], start.Format("2006-01-02"), end.Format("2006-01-02"), f.ids["termA"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE terms SET start_date=$2,end_date=$3,is_active=TRUE WHERE id=$1`, f.ids["termA"], start.Format("2006-01-02"), end.Format("2006-01-02")); err != nil {
+		t.Fatal(err)
+	}
+	return start, end
+}
+
+func mustLagos(t *testing.T) *time.Location {
+	t.Helper()
+	location, err := time.LoadLocation("Africa/Lagos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return location
+}
+
+func previousAttendanceWeekday(t *testing.T) time.Time {
+	t.Helper()
+	date := time.Now().In(mustLagos(t))
+	for {
+		date = date.AddDate(0, 0, -1)
+		if date.Weekday() != time.Saturday && date.Weekday() != time.Sunday {
+			return date
+		}
+	}
+}
+
+func attendanceBatchRequest(f *ownershipFixture, term uuid.UUID, date string) map[string]any {
+	return map[string]any{
+		"class_id": f.ids["classA"], "academic_session_id": f.ids["sessionA"], "term_id": term, "date": date,
+		"students": []map[string]any{{"student_id": f.users["studentA"].ID, "status": "PRESENT"}},
+	}
+}
+
+func TestTermAttendanceDatePolicy(t *testing.T) {
+	f := newOwnershipFixture(t)
+	start, end := activateAttendancePeriod(t, f)
+	location := mustLagos(t)
+	today := time.Now().In(location).Truncate(24 * time.Hour)
+
+	previousWeekday := previousAttendanceWeekday(t)
+	futureWeekday := today.AddDate(0, 0, 1)
+	for futureWeekday.Weekday() == time.Saturday || futureWeekday.Weekday() == time.Sunday {
+		futureWeekday = futureWeekday.AddDate(0, 0, 1)
+	}
+	weekend := start
+	for weekend.Weekday() != time.Saturday && weekend.Weekday() != time.Sunday {
+		weekend = weekend.AddDate(0, 0, 1)
+	}
+	beforeTermWeekday := start.AddDate(0, 0, -1)
+	for beforeTermWeekday.Weekday() == time.Saturday || beforeTermWeekday.Weekday() == time.Sunday {
+		beforeTermWeekday = beforeTermWeekday.AddDate(0, 0, -1)
+	}
+	afterTermWeekday := end.AddDate(0, 0, 1)
+	for afterTermWeekday.Weekday() == time.Saturday || afterTermWeekday.Weekday() == time.Sunday {
+		afterTermWeekday = afterTermWeekday.AddDate(0, 0, 1)
+	}
+	if previousWeekday.Before(start) || futureWeekday.After(end) || weekend.After(end) {
+		t.Fatal("fixture date window does not contain policy test dates")
+	}
+	validDate := previousWeekday.Format("2006-01-02")
+	post := func(date string) int {
+		return f.call(t, "teacherA", "POST", "/api/v1/teacher/attendance", workflowJSON(t, attendanceBatchRequest(f, f.ids["termA"], date))).Code
+	}
+	if status := post(validDate); status != 201 {
+		t.Fatalf("valid previous weekday returned %d", status)
+	}
+	if status := post(validDate); status != 409 {
+		t.Fatalf("duplicate attendance returned %d", status)
+	}
+	if today.Weekday() != time.Saturday && today.Weekday() != time.Sunday {
+		if status := post(today.Format("2006-01-02")); status != 201 {
+			t.Fatalf("attendance for today returned %d", status)
+		}
+	}
+	for _, date := range []string{
+		futureWeekday.Format("2006-01-02"),
+		beforeTermWeekday.Format("2006-01-02"),
+		afterTermWeekday.Format("2006-01-02"),
+		weekend.Format("2006-01-02"),
+	} {
+		if status := post(date); status != 400 {
+			t.Errorf("invalid date %s returned %d, want 400", date, status)
+		}
+	}
+}
+
 func TestTermInitializationAndCustomizedRecords(t *testing.T) {
 	f := newOwnershipFixture(t)
 	term := newSecondTerm(t, f)
@@ -196,6 +302,7 @@ func TestTermRosterOfferingsTeachersAndHistoricalAccess(t *testing.T) {
 }
 func TestTermAttendanceContextAndNewAdmission(t *testing.T) {
 	f := newOwnershipFixture(t)
+	activateAttendancePeriod(t, f)
 	term := newSecondTerm(t, f)
 	p := termPeriod(f, term)
 	copyTerm(t, f, term, "offerings", "class_teachers", "subject_teachers")
@@ -206,8 +313,8 @@ func TestTermAttendanceContextAndNewAdmission(t *testing.T) {
 		term    uuid.UUID
 		student string
 		status  int
-	}{{"teacherA", f.ids["termA"], "studentA", 201}, {"unassigned", term, "studentB", 201}, {"unassigned", f.ids["termA"], "studentA", 403}, {"teacherA", term, "studentB", 403}, {"teacherB", f.ids["termA"], "studentA", 403}} {
-		body := model.AttendanceBatch{ClassID: p.ClassID, AcademicSessionID: p.AcademicSessionID, TermID: tc.term, Date: "2026-06-01", Students: []model.AttendanceMark{{StudentID: f.users[tc.student].ID, Status: "PRESENT"}}}
+	}{{"teacherA", f.ids["termA"], "studentA", 201}, {"unassigned", term, "studentB", 400}, {"unassigned", f.ids["termA"], "studentA", 403}, {"teacherA", term, "studentB", 403}, {"teacherB", f.ids["termA"], "studentA", 403}} {
+		body := model.AttendanceBatch{ClassID: p.ClassID, AcademicSessionID: p.AcademicSessionID, TermID: tc.term, Date: previousAttendanceWeekday(t).Format("2006-01-02"), Students: []model.AttendanceMark{{StudentID: f.users[tc.student].ID, Status: "PRESENT"}}}
 		request := map[string]any{"class_id": body.ClassID, "academic_session_id": body.AcademicSessionID, "term_id": body.TermID, "date": body.Date, "students": []map[string]any{{"student_id": body.Students[0].StudentID, "status": "PRESENT"}}}
 		expectOwnershipStatus(t, f.call(t, tc.actor, "POST", "/api/v1/teacher/attendance", workflowJSON(t, request)), tc.status)
 	}
@@ -431,6 +538,7 @@ func TestTermReassignmentSubmissionRace(t *testing.T) {
 }
 func TestTermAttendanceRosterRace(t *testing.T) {
 	f := newOwnershipFixture(t)
+	activateAttendancePeriod(t, f)
 	p := f.period("")
 	var wg sync.WaitGroup
 	start := make(chan struct{})
@@ -439,7 +547,8 @@ func TestTermAttendanceRosterRace(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		<-start
-		_, err := f.attendance.Create(context.Background(), f.users["teacherA"].ID, model.AttendanceBatch{ClassID: p.ClassID, AcademicSessionID: p.AcademicSessionID, TermID: p.TermID, Date: "2026-02-01", Students: []model.AttendanceMark{{StudentID: f.users["studentA"].ID, Status: "PRESENT"}}})
+		date := previousAttendanceWeekday(t).Format("2006-01-02")
+		_, err := f.attendance.Create(context.Background(), f.users["teacherA"].ID, model.AttendanceBatch{ClassID: p.ClassID, AcademicSessionID: p.AcademicSessionID, TermID: p.TermID, Date: date, Students: []model.AttendanceMark{{StudentID: f.users["studentA"].ID, Status: "PRESENT"}}})
 		errs <- err
 	}()
 	go func() {

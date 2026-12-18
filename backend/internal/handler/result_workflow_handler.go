@@ -162,6 +162,197 @@ func (h *ResultHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(201)
 	resultJSON(w, publication)
 }
+
+func (h *ResultHandler) CompileClassResult(w http.ResponseWriter, r *http.Request) {
+	actor, ok := resultActor(w, r)
+	if !ok {
+		return
+	}
+
+	var p model.ResultPeriod
+	if httpresponse.DecodeStrict(w, r, &p) != nil {
+		httpresponse.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	version, err := h.resultService.CompileClassResult(r.Context(), actor, p)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	resultJSON(w, version)
+}
+
+func (h *ResultHandler) SaveClassResultRemarks(w http.ResponseWriter, r *http.Request) {
+	actor, ok := resultActor(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		VersionID uuid.UUID `json:"version_id"`
+		Remarks   []struct {
+			StudentID uuid.UUID `json:"student_id"`
+			Remark    string    `json:"remark"`
+		} `json:"remarks"`
+	}
+	if httpresponse.DecodeStrict(w, r, &req) != nil {
+		httpresponse.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if req.VersionID == uuid.Nil || len(req.Remarks) == 0 {
+		writeServiceError(w, service.ErrInvalidInput)
+		return
+	}
+	remarks := make(map[uuid.UUID]string, len(req.Remarks))
+	for _, item := range req.Remarks {
+		if item.StudentID == uuid.Nil {
+			writeServiceError(w, service.ErrInvalidInput)
+			return
+		}
+		if _, exists := remarks[item.StudentID]; exists {
+			writeServiceError(w, service.ErrInvalidInput)
+			return
+		}
+		remarks[item.StudentID] = item.Remark
+	}
+	if err := h.resultService.SaveClassResultRemarks(r.Context(), actor, req.VersionID, remarks); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *ResultHandler) SignClassResult(w http.ResponseWriter, r *http.Request) {
+	actor, ok := resultActor(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		VersionID uuid.UUID `json:"version_id"`
+	}
+	if httpresponse.DecodeStrict(w, r, &req) != nil {
+		httpresponse.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if req.VersionID == uuid.Nil {
+		writeServiceError(w, service.ErrInvalidInput)
+		return
+	}
+	version, err := h.resultService.SignClassResult(r.Context(), actor, req.VersionID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	resultJSON(w, version)
+}
+
+func (h *ResultHandler) ReviewClassResult(w http.ResponseWriter, r *http.Request) {
+	actor, ok := resultActor(w, r)
+	if !ok {
+		return
+	}
+	versionID, err := uuid.Parse(r.PathValue("version_id"))
+	if err != nil || versionID == uuid.Nil {
+		writeServiceError(w, service.ErrInvalidInput)
+		return
+	}
+	review, err := h.resultService.ReviewClassResult(r.Context(), actor, versionID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	resultJSON(w, review)
+}
+
+func (h *ResultHandler) ReviewLatestClassResult(w http.ResponseWriter, r *http.Request) {
+	actor, ok := resultActor(w, r)
+	if !ok {
+		return
+	}
+	p, err := resultQuery(r)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	review, err := h.resultService.ReviewLatestClassResult(r.Context(), actor, p)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	resultJSON(w, review)
+}
+
+func (h *ResultHandler) ReviewClassSubmissionProgress(w http.ResponseWriter, r *http.Request) {
+	actor, ok := resultActor(w, r)
+	if !ok {
+		return
+	}
+	p, err := resultQuery(r)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	review, err := h.resultService.ReviewClassSubmissionProgress(r.Context(), actor, p)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	resultJSON(w, map[string]any{"batches": review.Batches})
+}
+
+func (h *ResultHandler) ApproveClassResult(w http.ResponseWriter, r *http.Request) {
+	actor, ok := resultActor(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		VersionID uuid.UUID `json:"version_id"`
+	}
+	if httpresponse.DecodeStrict(w, r, &req) != nil {
+		httpresponse.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if req.VersionID == uuid.Nil {
+		writeServiceError(w, service.ErrInvalidInput)
+		return
+	}
+	version, err := h.resultService.ApproveClassResult(r.Context(), actor, req.VersionID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	resultJSON(w, version)
+}
+
+func (h *ResultHandler) ReturnClassResult(w http.ResponseWriter, r *http.Request) {
+	actor, ok := resultActor(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		VersionID  uuid.UUID   `json:"version_id"`
+		Reason     string      `json:"reason"`
+		SubjectIDs []uuid.UUID `json:"subject_ids"`
+	}
+	if httpresponse.DecodeStrict(w, r, &req) != nil {
+		httpresponse.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if req.VersionID == uuid.Nil || len(req.SubjectIDs) == 0 {
+		writeServiceError(w, service.ErrInvalidInput)
+		return
+	}
+	version, err := h.resultService.ReturnClassResult(r.Context(), actor, req.VersionID, req.Reason, req.SubjectIDs...)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	resultJSON(w, version)
+}
+
 func (h *ResultHandler) Review(w http.ResponseWriter, r *http.Request) {
 	actor, ok := resultActor(w, r)
 	if !ok {

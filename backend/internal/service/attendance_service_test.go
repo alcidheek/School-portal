@@ -42,6 +42,11 @@ func (f *attendanceFake) GetByClass(_ context.Context, class, session, term uuid
 	return []model.Attendance{}, nil
 }
 
+func (f *attendanceFake) GetHistoryByClass(_ context.Context, class, session, term uuid.UUID) ([]model.AttendanceHistoryEntry, error) {
+	f.filter = model.AttendanceFilter{ClassID: class, AcademicSessionID: session, TermID: term}
+	return []model.AttendanceHistoryEntry{}, nil
+}
+
 func (f *attendanceFake) GetForAdmin(_ context.Context, q model.AttendanceFilter) ([]model.Attendance, error) {
 	f.filter = q
 	return []model.Attendance{}, nil

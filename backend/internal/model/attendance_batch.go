@@ -15,3 +15,9 @@ type AttendanceMark struct {
 	StudentID uuid.UUID
 	Status    string
 }
+
+type AttendanceRosterStudent struct {
+	ID              uuid.UUID `json:"id"`
+	Name            string    `json:"name"`
+	AdmissionNumber string    `json:"admission_number"`
+}

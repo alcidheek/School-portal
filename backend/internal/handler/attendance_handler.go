@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/alcidheek/school-portal/internal/httpresponse"
@@ -103,6 +104,25 @@ func (h *AttendanceHandler) GetTeacher(w http.ResponseWriter, r *http.Request) {
 	records, err := h.service.TeacherRecords(r.Context(), id, f)
 	attendanceResponse(w, map[string]any{"attendance": records}, err, http.StatusOK)
 }
+
+func (h *AttendanceHandler) GetTeacherHistory(w http.ResponseWriter, r *http.Request) {
+	teacher, ok := attendanceIdentity(w, r)
+	if !ok {
+		return
+	}
+	f, err := attendanceFilter(r)
+	if err != nil {
+		attendanceResponse(w, nil, err, 0)
+		return
+	}
+	if f.StudentID != uuid.Nil || f.Date != "" {
+		attendanceResponse(w, nil, service.ErrInvalidAttendance, 0)
+		return
+	}
+	history, err := h.service.TeacherHistory(r.Context(), teacher, f.ClassID, f.AcademicSessionID, f.TermID)
+	attendanceResponse(w, map[string]any{"history": history}, err, http.StatusOK)
+}
+
 func (h *AttendanceHandler) GetStudent(w http.ResponseWriter, r *http.Request) {
 	id, ok := attendanceIdentity(w, r)
 	if !ok {
@@ -111,6 +131,29 @@ func (h *AttendanceHandler) GetStudent(w http.ResponseWriter, r *http.Request) {
 	f, err := attendanceFilter(r)
 	if err != nil {
 		attendanceResponse(w, nil, err, 0)
+		return
+	}
+	query := r.URL.Query()
+	if rawPage, paginated := query["page"]; paginated {
+		for key, values := range query {
+			if len(values) != 1 ||
+				(key != "academic_session_id" &&
+					key != "term_id" && key != "page") {
+				attendanceResponse(w, nil, service.ErrInvalidAttendance, 0)
+				return
+			}
+		}
+		page, err := strconv.Atoi(rawPage[0])
+		if err != nil || page < 1 || page > 1_000_000 {
+			attendanceResponse(w, nil, service.ErrInvalidAttendance, 0)
+			return
+		}
+		result, err := h.service.StudentPage(
+			r.Context(), id, f.AcademicSessionID, f.TermID, page,
+		)
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		attendanceResponse(w, result, err, http.StatusOK)
 		return
 	}
 	records, err := h.service.StudentRecords(r.Context(), id, f)

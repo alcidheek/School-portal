@@ -403,7 +403,7 @@ func TestAcademicLockCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, academicLifecycleLockKey); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, model.AcademicLifecycleLockKey); err != nil {
 		t.Fatal(err)
 	}
 	before := academicSnapshot(t, db)

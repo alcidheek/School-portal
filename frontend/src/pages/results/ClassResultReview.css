@@ -1,0 +1,246 @@
+.class-result-review-page {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 18px 20px 34px;
+  color: #edf6ff;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.class-result-review-page .result-card {
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px solid #12466e;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #06243e 0%, #04192d 100%);
+  box-shadow: 0 8px 24px rgb(0 8 24 / 14%);
+}
+
+.class-result-review-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 0 0 12px;
+}
+
+.class-result-review-header h1 {
+  margin: 0 0 4px;
+  color: #f5f9ff;
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.class-result-review-header p {
+  margin: 0;
+  color: #b5cbe0;
+  font-size: 13px;
+}
+
+.class-result-review-eyebrow {
+  margin: 0 0 4px !important;
+  color: #53b7ff !important;
+  font-size: 10px !important;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.class-result-review-role {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border: 1px solid #17486c;
+  border-radius: 999px;
+  background: #082b48;
+  color: #cae7ff;
+  font-size: 12px;
+}
+
+.class-result-review-period {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 10px 14px !important;
+  background: linear-gradient(100deg, #062b4b, #041d34);
+}
+
+.class-result-review-period > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 1px 14px;
+  border-right: 1px solid #174465;
+}
+
+.class-result-review-period > div:first-child { padding-left: 4px; }
+.class-result-review-period > div:last-child { border-right: 0; }
+.class-result-review-period span { color: #9db8d1; font-size: 11px; }
+.class-result-review-period strong { color: #f3f8ff; font-size: 14px; }
+
+.class-result-review-controls > label {
+  margin: 0 0 8px;
+  color: #e2f1ff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.class-result-review-controls > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.class-result-review-page select,
+.class-result-review-page textarea {
+  min-width: 0;
+  border: 1px solid #245574;
+  border-radius: 6px;
+  background: #03172a;
+  color: #f0f7ff;
+  font: inherit;
+}
+
+.class-result-review-page select { padding: 9px 30px 9px 11px; }
+.class-result-review-page textarea { width: 100%; padding: 7px 8px; resize: vertical; font-size: 12px; }
+
+.class-result-review-page button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid #1687d5;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #087bd0, #0564ad);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.class-result-review-page button:hover:not(:disabled) { border-color: #52b7ff; background: #087fd5; }
+.class-result-review-page button:disabled { cursor: not-allowed; opacity: 0.48; }
+
+.class-result-review-progress h2,
+.class-result-review-data h2 {
+  margin: 0;
+  color: #eff7ff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.class-result-review-progress > p { margin: 7px 0 10px; color: #a9c2da; font-size: 12px; }
+.class-result-review-subject-carousel { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.class-result-review-subject-carousel > button { flex: 0 0 30px; padding: 5px; }
+.class-result-review-subject-track { scrollbar-width: thin; scrollbar-color: #2874a5 #06182b; }
+.class-result-review-subject { padding: 11px !important; border-color: #17496b !important; background: #062741 !important; }
+.class-result-review-subject h3 { margin: 0 0 6px; color: #e8f5ff; font-size: 12px; }
+.class-result-review-subject p { margin: 0; color: #b6cce0; font-size: 11px; }
+
+.class-result-review-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 26px;
+  align-items: center;
+}
+
+.class-result-review-summary > div { display: grid; gap: 4px; }
+.class-result-review-summary span { color: #8fb0cb; font-size: 11px; }
+.class-result-review-summary strong { color: #eef7ff; font-size: 13px; }
+
+.class-result-review-table-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+}
+
+.class-result-review-table-heading > div { display: flex; align-items: center; gap: 8px; }
+.class-result-review-table-heading select { max-width: 220px; font-size: 12px; }
+.class-result-review-table-scroll { width: 100%; overflow-x: auto; border: 1px solid #143e5f; border-radius: 7px; }
+.class-result-review-page table { width: 100%; border-collapse: collapse; text-align: left; }
+.class-result-review-table { min-width: 780px; }
+.class-result-review-table thead { background: #073764; }
+.class-result-review-table th { color: #e9f5ff; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.class-result-review-table th,
+.class-result-review-table td { padding: 7px 9px; border-bottom: 1px solid #153c59; }
+.class-result-review-table tbody tr { background: #041b30; }
+.class-result-review-table tbody tr:nth-child(even) { background: #062239; }
+.class-result-review-table tbody tr:hover { background: #082c49; }
+.class-result-review-table td,
+.class-result-review-table tbody th { color: #e1edf8; font-size: 11px; }
+.class-result-review-table td:first-child { width: 38px; text-align: center; }
+.class-result-review-table td:nth-child(2) { white-space: nowrap; }
+.class-result-review-table td textarea { min-width: 190px; min-height: 32px; }
+.class-result-review-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 2px 0; color: #a8c2d9; font-size: 11px; }
+.class-result-review-pagination > div { display: flex; align-items: center; gap: 8px; }
+.class-result-review-pagination button { min-height: 29px; padding: 5px 8px; }
+.class-result-review-success { display: flex; align-items: center; gap: 6px; color: #86efac !important; }
+.class-result-review-error { padding: 9px 12px; border: 1px solid #783746; border-radius: 7px; background: #351624; color: #fecdd3 !important; }
+.class-result-review-teacher-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.class-result-review-teacher-actions p { flex-basis: 100%; margin: 0; color: #fbd38d; font-size: 12px; }
+.class-result-review-admin-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.class-result-review-admin-actions label { margin: 0; color: #cadbec; font-size: 12px; }
+.class-result-review-admin-actions textarea { flex: 1 1 300px; }
+
+.class-result-review-modal-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 8 18 / 78%);
+  backdrop-filter: blur(3px);
+}
+
+.class-result-review-modal,
+.class-result-review-confirm {
+  width: min(100%, 1080px);
+  overflow: hidden;
+  border: 1px solid #1b5a83;
+  border-radius: 12px;
+  background: #061c30;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 50%);
+}
+
+.class-result-review-modal > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #174465; }
+.class-result-review-modal > header > div { display: flex; align-items: center; gap: 10px; }
+.class-result-review-modal > header h2 { margin: 0; color: #f1f8ff; font-size: 15px; }
+.class-result-review-modal > header button { min-width: 34px; padding: 5px; }
+.class-result-review-draft-badge { padding: 4px 8px; border: 1px solid #9a721c; border-radius: 999px; background: #493914; color: #ffe6a6; font-size: 10px; font-weight: 700; }
+.class-result-review-pdf { display: block; width: 100%; height: min(78vh, 820px); border: 0; background: #17283a; }
+.class-result-review-confirm { width: min(100%, 520px); padding: 22px; color: #e9f4ff; }
+.class-result-review-confirm h2 { margin: 0 0 8px; font-size: 18px; }
+.class-result-review-confirm p { color: #b6cadd; font-size: 13px; }
+.class-result-review-confirm dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+.class-result-review-confirm dl > div { padding: 9px; border: 1px solid #174465; border-radius: 6px; background: #08243a; }
+.class-result-review-confirm dt { color: #91aec6; font-size: 10px; }
+.class-result-review-confirm dd { margin: 4px 0 0; color: #eff7ff; font-size: 12px; }
+.class-result-review-confirm footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+@media (max-width: 760px) {
+  .class-result-review-page { padding: 12px 10px 24px; }
+  .class-result-review-page .result-card { padding: 12px; }
+  .class-result-review-header { align-items: flex-start; }
+  .class-result-review-role { font-size: 10px; }
+  .class-result-review-period { grid-template-columns: 1fr 1fr; }
+  .class-result-review-period > div { padding: 5px 8px; }
+  .class-result-review-period > div:nth-child(2) { border-right: 0; }
+  .class-result-review-period > div:last-child { grid-column: 1 / -1; padding-left: 8px; border-top: 1px solid #174465; }
+  .class-result-review-controls > div { align-items: stretch; flex-direction: column; }
+  .class-result-review-controls select,
+  .class-result-review-controls button { width: 100%; }
+  .class-result-review-table-heading { align-items: flex-start; flex-direction: column; }
+  .class-result-review-table-heading > div { width: 100%; flex-wrap: wrap; }
+  .class-result-review-table-heading select { flex: 1 1 160px; max-width: none; }
+  .class-result-review-pagination { align-items: flex-start; flex-direction: column; }
+  .class-result-review-confirm dl { grid-template-columns: 1fr; }
+  .class-result-review-modal-backdrop { padding: 8px; }
+  .class-result-review-pdf { height: 78vh; }
+}

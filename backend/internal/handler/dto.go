@@ -6,6 +6,7 @@ import (
 )
 
 type RegisterUserRequest struct {
+	model.StudentProfile
 	FullName      string     `json:"full_name"`
 	Email         string     `json:"email"`
 	Phone         string     `json:"phone"`

@@ -22,6 +22,7 @@ import {
   resultRequest,
   periodQuery,
   type Options,
+  type Review,
 } from "../../services/resultService";
 
 import "./TeacherAssignment.css";
@@ -43,12 +44,19 @@ type TermConfiguration = {
   subject_teachers: SubjectTeacher[];
 };
 
+type LatestClassResult = {
+  version: { status: string };
+};
+
 type AssignmentRow = {
   id: string;
   teacherName: string;
+  teacherID: string;
   role: string;
   subject: string;
   className: string;
+  category: "class_teachers" | "subject_teachers";
+  subjectID?: string;
 };
 
 export default function TeacherAssignment() {
@@ -64,6 +72,9 @@ export default function TeacherAssignment() {
 
   const [configuration, setConfiguration] =
     useState<TermConfiguration | null>(null);
+  const [assignmentWorkflowReady, setAssignmentWorkflowReady] = useState(false);
+  const [assignmentWorkflowProtected, setAssignmentWorkflowProtected] =
+    useState(true);
 
   const [loadedPeriod, setLoadedPeriod] = useState("");
   const [loading, setLoading] = useState(true);
@@ -83,6 +94,10 @@ export default function TeacherAssignment() {
 
   const [teacherID, setTeacherID] = useState("");
   const [subjectID, setSubjectID] = useState("");
+  const [reassignmentTarget, setReassignmentTarget] =
+    useState<AssignmentRow | null>(null);
+  const [reasonCode, setReasonCode] = useState("");
+  const [customReason, setCustomReason] = useState("");
 
   const activeSession = sessions.find(
     (session) => session.is_active
@@ -107,8 +122,16 @@ export default function TeacherAssignment() {
 
   const canAssign =
     configurationReady &&
+    assignmentWorkflowReady &&
+    !assignmentWorkflowProtected &&
     isActivePeriod &&
-    !configuration.locked &&
+    !saving;
+
+  const canReassign =
+    configurationReady &&
+    assignmentWorkflowReady &&
+    !assignmentWorkflowProtected &&
+    isActivePeriod &&
     !saving;
 
   // Load page options.
@@ -198,6 +221,8 @@ export default function TeacherAssignment() {
 
     setConfiguration(null);
     setLoadedPeriod("");
+    setAssignmentWorkflowReady(false);
+    setAssignmentWorkflowProtected(true);
     setError("");
     setMessage("");
 
@@ -216,14 +241,33 @@ export default function TeacherAssignment() {
           term_id: termID,
         });
 
-        const response =
-          await resultRequest<TermConfiguration>(
-            `admin/classes/${classID}/term-configuration?${query}`
-          );
+        const latestResultRequest = resultRequest<LatestClassResult>(
+          `admin/class-results/latest?${query}`,
+        ).then((result) => result.version.status).catch((err: unknown) => {
+          // A class may have submissions but no compiled version yet.
+          if (err instanceof Error && err.message === "Resource not found") {
+            return null;
+          }
+          throw err;
+        });
+
+        const [response, resultReview, latestStatus] = await Promise.all([
+          resultRequest<TermConfiguration>(
+            `admin/classes/${classID}/term-configuration?${query}`,
+          ),
+          resultRequest<Review>(`admin/result-batches?${query}`),
+          latestResultRequest,
+        ]);
 
         if (!active) return;
 
         setConfiguration(response);
+        setAssignmentWorkflowProtected(
+          !!resultReview.publication ||
+            latestStatus === "class_teacher_signed" ||
+            latestStatus === "admin_approved",
+        );
+        setAssignmentWorkflowReady(true);
         setLoadedPeriod(`${sessionID}:${termID}:${classID}`);
       } catch (err) {
         if (active) {
@@ -250,6 +294,9 @@ export default function TeacherAssignment() {
     setAssignmentType("CLASS");
     setTeacherID("");
     setSubjectID("");
+    setReassignmentTarget(null);
+    setReasonCode("");
+    setCustomReason("");
   }
 
   function resetFeedback() {
@@ -257,49 +304,94 @@ export default function TeacherAssignment() {
     setMessage("");
   }
 
-  async function saveAssignment() {
-    if (!canAssign || !teacherID || !classID) return;
+  function beginReassignment(assignment: AssignmentRow) {
+    if (!canReassign) return;
+    resetFeedback();
+    setReassignmentTarget(assignment);
+    setAssignmentType(
+      assignment.category === "class_teachers" ? "CLASS" : "SUBJECT",
+    );
+    setTeacherID("");
+    setSubjectID(assignment.subjectID ?? "");
+    setReasonCode("");
+    setCustomReason("");
+    setShowForm(true);
+  }
 
-    if (assignmentType === "SUBJECT" && !subjectID) {
+  async function saveAssignment() {
+    const isReassignment = reassignmentTarget !== null;
+    if ((isReassignment ? !canReassign : !canAssign) || !teacherID || !classID) return;
+
+    if (!isReassignment && assignmentType === "SUBJECT" && !subjectID) {
       setError("Please select a subject.");
       return;
     }
 
-    const existingTeacher =
-      assignmentType === "CLASS"
-        ? configuration?.class_teacher
-        : configuration?.subject_teachers.find(
-            (assignment) => assignment.subject_id === subjectID
-          )?.teacher;
+    if (isReassignment) {
+      if (teacherID === reassignmentTarget.teacherID) {
+        setError("Select a different teacher to reassign this role.");
+        return;
+      }
+      if (!reasonCode) {
+        setError("Select a reason for the teacher reassignment.");
+        return;
+      }
+      if (reasonCode === "Other" && !customReason.trim()) {
+        setError("Enter an explanation when the reason is Other.");
+        return;
+      }
+    } else {
+      const existingTeacher =
+        assignmentType === "CLASS"
+          ? configuration?.class_teacher
+          : configuration?.subject_teachers.find(
+              (assignment) => assignment.subject_id === subjectID
+            )?.teacher;
 
-    if (existingTeacher && existingTeacher.id !== teacherID) {
-      const confirmed = window.confirm(
-        `Replace ${existingTeacher.name} with the selected teacher?`
-      );
-
-      if (!confirmed) return;
+      if (existingTeacher && existingTeacher.id !== teacherID) {
+        setError("Use Change Teacher beside the current assignment to replace a teacher.");
+        return;
+      }
     }
 
     setSaving(true);
     resetFeedback();
 
     try {
-      const endpoint =
-        assignmentType === "CLASS"
-          ? "admin/class-teacher-assignments"
-          : "admin/teacher-subject-assignments";
+      if (reassignmentTarget) {
+        await resultRequest(
+          `admin/classes/${classID}/teacher-reassignments`,
+          "POST",
+          {
+            academic_session_id: sessionID,
+            term_id: termID,
+            ...(reassignmentTarget.subjectID
+              ? { subject_id: reassignmentTarget.subjectID }
+              : {}),
+            category: reassignmentTarget.category,
+            teacher_id: teacherID,
+            reason_code: reasonCode,
+            custom_reason: reasonCode === "Other" ? customReason.trim() : "",
+          },
+        );
+      } else {
+        const endpoint =
+          assignmentType === "CLASS"
+            ? "admin/class-teacher-assignments"
+            : "admin/teacher-subject-assignments";
 
-      const body = {
-        teacher_id: teacherID,
-        class_id: classID,
-        academic_session_id: sessionID,
-        term_id: termID,
-        ...(assignmentType === "SUBJECT"
-          ? { subject_id: subjectID }
-          : {}),
-      };
+        const body = {
+          teacher_id: teacherID,
+          class_id: classID,
+          academic_session_id: sessionID,
+          term_id: termID,
+          ...(assignmentType === "SUBJECT"
+            ? { subject_id: subjectID }
+            : {}),
+        };
 
-      await resultRequest(endpoint, "POST", body);
+        await resultRequest(endpoint, "POST", body);
+      }
 
       const query = periodQuery({
         class_id: classID,
@@ -312,7 +404,11 @@ export default function TeacherAssignment() {
       );
 
       setConfiguration(updated);
-      setMessage("Teacher assignment saved successfully.");
+      setMessage(
+        isReassignment
+          ? "Teacher reassigned successfully. The change was recorded in the audit history."
+          : "Teacher assignment saved successfully.",
+      );
       resetForm();
     } catch (err) {
       setError(
@@ -332,9 +428,11 @@ export default function TeacherAssignment() {
       assignments.push({
         id: `class-${configuration.class_teacher.id}`,
         teacherName: configuration.class_teacher.name,
+        teacherID: configuration.class_teacher.id,
         role: "Class Teacher",
         subject: "—",
         className: selectedClass.name,
+        category: "class_teachers",
       });
     }
 
@@ -346,9 +444,12 @@ export default function TeacherAssignment() {
       assignments.push({
         id: `subject-${assignment.subject_id}`,
         teacherName: assignment.teacher.name,
+        teacherID: assignment.teacher.id,
         role: "Subject Teacher",
         subject: subject?.name ?? "Unknown Subject",
         className: selectedClass.name,
+        category: "subject_teachers",
+        subjectID: assignment.subject_id,
       });
     }
   }
@@ -532,9 +633,12 @@ export default function TeacherAssignment() {
           <button
             type="button"
             className="teacher-assignment-primary"
-            disabled={!canAssign || teachers.length === 0}
+            disabled={showForm ? saving : !canAssign || teachers.length === 0}
             onClick={() => {
               setShowForm((previous) => !previous);
+              setReassignmentTarget(null);
+              setReasonCode("");
+              setCustomReason("");
               resetFeedback();
             }}
           >
@@ -551,8 +655,11 @@ export default function TeacherAssignment() {
 
         {configurationReady && configuration.locked && (
           <p className="teacher-assignment-notice">
-            This class-term configuration is locked.
-            Teacher assignments cannot be modified.
+            Result submission locks enrollment and subject offerings. First-time
+            teacher assignments remain available in the active period until the
+            Class Teacher signs the compiled result. Replacing an assigned
+            teacher requires an audited reason. Signing, Administrator approval,
+            or publication locks teacher assignments.
           </p>
         )}
 
@@ -568,29 +675,41 @@ export default function TeacherAssignment() {
           </p>
         )}
 
-        {showForm && canAssign && (
+        {showForm && (reassignmentTarget ? canReassign : canAssign) && (
           <div className="teacher-assignment-form">
-            <h3>Assign Teacher</h3>
-            <p>
-              Assigning to <strong>{selectedClass?.name}</strong>
-            </p>
+            <h3>{reassignmentTarget ? "Change Teacher" : "Assign Teacher"}</h3>
+            {reassignmentTarget ? (
+              <p>
+                Replacing <strong>{reassignmentTarget.teacherName}</strong> for
+                the {reassignmentTarget.role.toLowerCase()}
+                {reassignmentTarget.subjectID
+                  ? ` in ${reassignmentTarget.subject}`
+                  : ""}.
+              </p>
+            ) : (
+              <p>
+                Assigning to <strong>{selectedClass?.name}</strong>
+              </p>
+            )}
 
             <div className="teacher-assignment-form-grid">
-              <label>
-                Assignment Type
-                <select
-                  value={assignmentType}
-                  onChange={(event) => {
-                    setAssignmentType(
-                      event.target.value as "CLASS" | "SUBJECT"
-                    );
-                    setSubjectID("");
-                  }}
-                >
-                  <option value="CLASS">Class Teacher</option>
-                  <option value="SUBJECT">Subject Teacher</option>
-                </select>
-              </label>
+              {!reassignmentTarget && (
+                <label>
+                  Assignment Type
+                  <select
+                    value={assignmentType}
+                    onChange={(event) => {
+                      setAssignmentType(
+                        event.target.value as "CLASS" | "SUBJECT"
+                      );
+                      setSubjectID("");
+                    }}
+                  >
+                    <option value="CLASS">Class Teacher</option>
+                    <option value="SUBJECT">Subject Teacher</option>
+                  </select>
+                </label>
+              )}
 
               <label>
                 Teacher
@@ -611,7 +730,26 @@ export default function TeacherAssignment() {
                 </select>
               </label>
 
-              {assignmentType === "SUBJECT" && (
+              {reassignmentTarget && (
+                <label>
+                  Reason for Change
+                  <select
+                    value={reasonCode}
+                    onChange={(event) => {
+                      setReasonCode(event.target.value);
+                      setCustomReason("");
+                    }}
+                  >
+                    <option value="">Select reason</option>
+                    <option value="Staff Transfer">Staff Transfer</option>
+                    <option value="Staff Resignation">Staff Resignation</option>
+                    <option value="Assignment Correction">Assignment Correction</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </label>
+              )}
+
+              {!reassignmentTarget && assignmentType === "SUBJECT" && (
                 <label>
                   Subject
                   <select
@@ -631,17 +769,58 @@ export default function TeacherAssignment() {
               )}
             </div>
 
+            {reassignmentTarget && reasonCode === "Other" && (
+              <label
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                  marginBottom: 18,
+                  color: "#b9cce4",
+                  fontSize: 12,
+                  fontWeight: 500,
+                }}
+              >
+                Explanation (required)
+                <textarea
+                  value={customReason}
+                  onChange={(event) => setCustomReason(event.target.value)}
+                  maxLength={2000}
+                  rows={3}
+                  required
+                  style={{
+                    width: "100%",
+                    padding: "10px 12px",
+                    border: "1px solid #245078",
+                    borderRadius: 7,
+                    background: "#0a2a4b",
+                    color: "#e8f1ff",
+                    font: "inherit",
+                    resize: "vertical",
+                  }}
+                />
+              </label>
+            )}
+
             <button
               type="button"
               className="teacher-assignment-primary"
               disabled={
                 saving ||
                 !teacherID ||
-                (assignmentType === "SUBJECT" && !subjectID)
+                (reassignmentTarget
+                  ? teacherID === reassignmentTarget.teacherID ||
+                    !reasonCode ||
+                    (reasonCode === "Other" && !customReason.trim())
+                  : assignmentType === "SUBJECT" && !subjectID)
               }
               onClick={() => void saveAssignment()}
             >
-              {saving ? "Saving..." : "Confirm Assignment"}
+              {saving
+                ? "Saving..."
+                : reassignmentTarget
+                  ? "Confirm Teacher Change"
+                  : "Confirm Assignment"}
             </button>
           </div>
         )}
@@ -655,6 +834,7 @@ export default function TeacherAssignment() {
                 <th>Subject</th>
                 <th>Class</th>
                 <th>Status</th>
+                <th>Action</th>
               </tr>
             </thead>
 
@@ -663,7 +843,7 @@ export default function TeacherAssignment() {
               filteredAssignments.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={6}
                     className="teacher-assignment-empty"
                   >
                     {loading || configurationLoading
@@ -695,6 +875,22 @@ export default function TeacherAssignment() {
                       <span className="teacher-assignment-status">
                         Assigned
                       </span>
+                    </td>
+
+                    <td>
+                      {isActivePeriod ? (
+                        <button
+                          type="button"
+                          className="teacher-assignment-primary"
+                          style={{ minHeight: 34, padding: "0 10px" }}
+                          disabled={!canReassign}
+                          onClick={() => beginReassignment(assignment)}
+                        >
+                          Change Teacher
+                        </button>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                   </tr>
                 ))

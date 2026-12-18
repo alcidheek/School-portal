@@ -101,28 +101,69 @@ func (r *ResultRepository) GetStudentResults(
 	termID uuid.UUID,
 ) ([]model.ResultDetails, error) {
 	query := `
+		WITH published_subject_results AS (
+			SELECT
+				crs.student_id, v.class_id, v.academic_session_id, v.term_id,
+				crs.subject_id, crs.subject_name, crs.ca_score, crs.exam_score,
+				crs.total_score, crs.grade, r.id AS result_id,
+				r.remark, r.created_at
+			FROM class_term_publications p
+			JOIN class_result_versions v
+			  ON v.id = p.result_version_id
+			 AND v.status = 'admin_approved'
+			JOIN class_result_subjects crs ON crs.version_id = v.id
+			JOIN results r
+			  ON r.student_id = crs.student_id
+			 AND r.subject_id = crs.subject_id
+			 AND r.class_id = v.class_id
+			 AND r.academic_session_id = v.academic_session_id
+			 AND r.term_id = v.term_id
+			WHERE p.result_version_id IS NOT NULL
+
+			UNION ALL
+
+			SELECT
+				r.student_id, r.class_id, r.academic_session_id, r.term_id,
+				r.subject_id, sub.name, r.ca_score, r.exam_score,
+				r.total_score, r.grade, r.id AS result_id,
+				r.remark, r.created_at
+			FROM class_term_publications p
+			JOIN results r
+			  ON r.class_id = p.class_id
+			 AND r.academic_session_id = p.academic_session_id
+			 AND r.term_id = p.term_id
+			JOIN subjects sub ON sub.id = r.subject_id
+			JOIN result_batches b
+			  ON b.class_id = r.class_id
+			 AND b.academic_session_id = r.academic_session_id
+			 AND b.term_id = r.term_id
+			 AND b.subject_id = r.subject_id
+			 AND b.status = 'approved'
+			JOIN class_subject_offerings o
+			  ON o.class_id = r.class_id
+			 AND o.academic_session_id = r.academic_session_id
+			 AND o.term_id = r.term_id
+			 AND o.subject_id = r.subject_id
+			WHERE p.result_version_id IS NULL
+		)
 		SELECT
-			r.id,
+			psr.result_id,
 			u.id, u.full_name,
-			sub.id, sub.name,
+			psr.subject_id, psr.subject_name,
 			c.id, c.name,
 			s.id, s.name,
 			t.id, t.name,
-			r.ca_score, r.exam_score, r.total_score,
-			r.grade, r.remark, r.created_at
-		FROM results r
-		JOIN users u ON u.id = r.student_id
-		JOIN subjects sub ON sub.id = r.subject_id
-		JOIN classes c ON c.id = r.class_id
-		JOIN academic_sessions s ON s.id = r.academic_session_id
-		JOIN terms t ON t.id = r.term_id
-		WHERE r.student_id = $1
-		  AND r.academic_session_id = $2
-		  AND r.term_id = $3
-		  AND EXISTS (SELECT 1 FROM class_term_publications p WHERE p.class_id=r.class_id AND p.academic_session_id=r.academic_session_id AND p.term_id=r.term_id)
-		  AND EXISTS (SELECT 1 FROM result_batches b WHERE b.class_id=r.class_id AND b.academic_session_id=r.academic_session_id AND b.term_id=r.term_id AND b.subject_id=r.subject_id AND b.status='approved')
-		  AND EXISTS (SELECT 1 FROM class_subject_offerings o WHERE o.class_id=r.class_id AND o.academic_session_id=r.academic_session_id AND o.subject_id=r.subject_id AND o.term_id=r.term_id)
-		ORDER BY sub.name
+			psr.ca_score, psr.exam_score, psr.total_score,
+			psr.grade, psr.remark, psr.created_at
+		FROM published_subject_results psr
+		JOIN users u ON u.id = psr.student_id
+		JOIN classes c ON c.id = psr.class_id
+		JOIN academic_sessions s ON s.id = psr.academic_session_id
+		JOIN terms t ON t.id = psr.term_id
+		WHERE psr.student_id = $1
+		  AND psr.academic_session_id = $2
+		  AND psr.term_id = $3
+		ORDER BY psr.subject_name, psr.subject_id
 	`
 
 	rows, err := r.db.QueryContext(ctx, query, studentID, academicSessionID, termID)
@@ -164,4 +205,121 @@ func (r *ResultRepository) GetStudentResults(
 	}
 
 	return results, nil
+}
+
+func (r *ResultRepository) GetPublishedClassReportCard(
+	ctx context.Context,
+	studentID uuid.UUID,
+	academicSessionID uuid.UUID,
+	termID uuid.UUID,
+	classIDs ...uuid.UUID,
+) (*model.PublishedClassReportCard, error) {
+	card := &model.PublishedClassReportCard{Subjects: []model.PublishedReportCardSubject{}}
+	var attendancePresent, attendanceExpected, attendanceRecordedCount sql.NullInt64
+	var classID any
+	if len(classIDs) > 0 {
+		classID = classIDs[0]
+	}
+	err := r.db.QueryRowContext(ctx, `
+		SELECT
+			v.id, v.class_id, v.academic_session_id, v.term_id,
+			v.version_number, v.status, v.compiled_by, v.compiled_at,
+			v.class_teacher_signed_by, v.class_teacher_signed_at,
+			v.admin_approved_by, v.admin_approved_at,
+			p.published_by, p.published_at,
+			crs.student_id, u.full_name, COALESCE(u.admission_number, ''),
+			COALESCE(v.class_teacher_signer_name_snapshot, class_teacher.full_name, ''),
+			COALESCE(v.administrator_signer_name_snapshot, administrator.full_name, ''),
+			v.class_teacher_signature_object_key,
+			v.administrator_signature_object_key,
+			crs.total_score, crs.average_score,
+			crs.class_position, crs.rank_cohort_size,
+			crs.class_teacher_remark, crs.administrator_remark,
+			crs.attendance_present, crs.attendance_expected,
+			crs.attendance_recorded_count,
+			c.id, c.name, s.id, s.name, t.id, t.name
+		FROM class_term_publications p
+		JOIN class_result_versions v
+		  ON v.id=p.result_version_id
+		 AND v.status='admin_approved'
+		JOIN class_result_students crs ON crs.version_id=v.id
+		JOIN users u ON u.id=crs.student_id
+		LEFT JOIN users class_teacher ON class_teacher.id=v.class_teacher_signed_by
+		LEFT JOIN users administrator ON administrator.id=v.admin_approved_by
+		JOIN classes c ON c.id=v.class_id
+		JOIN academic_sessions s ON s.id=v.academic_session_id
+		JOIN terms t ON t.id=v.term_id
+		WHERE crs.student_id=$1
+		  AND v.academic_session_id=$2
+		  AND v.term_id=$3
+		  AND ($4::uuid IS NULL OR v.class_id=$4)
+	`, studentID, academicSessionID, termID, classID).Scan(
+		&card.Version.ID, &card.Version.ClassID,
+		&card.Version.AcademicSessionID, &card.Version.TermID,
+		&card.Version.VersionNumber, &card.Version.Status,
+		&card.Version.CompiledBy, &card.Version.CompiledAt,
+		&card.Version.ClassTeacherSignedBy, &card.Version.ClassTeacherSignedAt,
+		&card.Version.AdminApprovedBy, &card.Version.AdminApprovedAt,
+		&card.Publication.PublishedBy, &card.Publication.PublishedAt,
+		&card.Student.Student.ID, &card.Student.Student.Name,
+		&card.Student.AdmissionNumber, &card.ClassTeacherSignerName,
+		&card.AdministratorSignerName,
+		&card.Version.ClassTeacherSignatureObjectKey,
+		&card.Version.AdministratorSignatureObjectKey,
+		&card.Student.TotalScore, &card.Student.AverageScore,
+		&card.Student.ClassPosition, &card.Student.RankCohortSize,
+		&card.Student.ClassTeacherRemark, &card.Student.AdminRemark,
+		&attendancePresent, &attendanceExpected, &attendanceRecordedCount,
+		&card.Class.ID, &card.Class.Name,
+		&card.AcademicSession.ID, &card.AcademicSession.Name,
+		&card.Term.ID, &card.Term.Name,
+	)
+	if err != nil {
+		return nil, err
+	}
+	card.Publication.ResultPeriod = model.ResultPeriod{
+		ClassID:           card.Version.ClassID,
+		AcademicSessionID: card.Version.AcademicSessionID,
+		TermID:            card.Version.TermID,
+	}
+	card.Publication.ResultVersionID = &card.Version.ID
+	if attendancePresent.Valid {
+		value := int(attendancePresent.Int64)
+		card.Student.AttendancePresent = &value
+	}
+	if attendanceExpected.Valid {
+		value := int(attendanceExpected.Int64)
+		card.Student.AttendanceExpected = &value
+	}
+	if attendanceRecordedCount.Valid {
+		value := int(attendanceRecordedCount.Int64)
+		card.Student.AttendanceRecordedCount = &value
+	}
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT subject_id, subject_name, ca_score, exam_score, total_score, grade
+		FROM class_result_subjects
+		WHERE version_id=$1 AND student_id=$2
+		ORDER BY subject_name, subject_id
+	`, card.Version.ID, studentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var subject model.PublishedReportCardSubject
+		if err = rows.Scan(
+			&subject.Subject.ID, &subject.Subject.Name,
+			&subject.CAScore, &subject.ExamScore,
+			&subject.TotalScore, &subject.Grade,
+		); err != nil {
+			return nil, err
+		}
+		card.Student.RequiredSubjectIDs = append(card.Student.RequiredSubjectIDs, subject.Subject.ID)
+		card.Subjects = append(card.Subjects, subject)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return card, nil
 }

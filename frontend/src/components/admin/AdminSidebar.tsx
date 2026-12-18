@@ -16,6 +16,9 @@ import {
   Settings,
   UserRoundPlus,
   UsersRound,
+  CalendarClock,
+  Megaphone,
+  ClipboardList,
 } from "lucide-react";
 
 import LogoutButton from "../LogoutButton";
@@ -68,6 +71,13 @@ const academicItems: SidebarItem[] = [
   icon: Layers,
   path: "/admin/subjects",
 },
+
+{
+  label: "Timetable",
+  icon: CalendarClock,
+  path: "/admin/timetable",
+},
+
 {
   label: "Attendance",
   icon: CalendarCheck,
@@ -77,6 +87,11 @@ const academicItems: SidebarItem[] = [
     label: "Results",
     icon: ChartNoAxesColumn,
     path: "/admin/results",
+  },
+  {
+    label: "Class Result Review",
+    icon: ClipboardList,
+    path: "/admin/class-result-review",
   },
 ];
 
@@ -197,6 +212,16 @@ function AdminSidebar({ collapsed }: AdminSidebarProps) {
             />
           ))}
         </div>
+
+        <div className="sidebar-section">
+  <p className="sidebar-section-title">COMMUNICATION</p>
+
+  <NavigationItem
+    label="Announcements"
+    icon={Megaphone}
+    path="/admin/announcements"
+  />
+</div>
 
         <div className="sidebar-section">
           <p className="sidebar-section-title">ACADEMICS</p>

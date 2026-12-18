@@ -16,6 +16,7 @@ var ErrInvalidAttendance = errors.New("invalid attendance request")
 type attendanceStore interface {
 	CreateBatch(context.Context, []model.Attendance) error
 	GetByClass(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string) ([]model.Attendance, error)
+	GetHistoryByClass(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) ([]model.AttendanceHistoryEntry, error)
 	GetByStudent(context.Context, uuid.UUID, model.AttendanceFilter) ([]model.Attendance, error)
 	GetForAdmin(context.Context, model.AttendanceFilter) ([]model.Attendance, error)
 }
@@ -77,7 +78,7 @@ func (s *AttendanceService) authorize(ctx context.Context, teacher, class, sessi
 	}
 	return nil
 }
-func (s *AttendanceService) Roster(ctx context.Context, teacher, class, session uuid.UUID, termIDs ...uuid.UUID) ([]model.EntityReference, error) {
+func (s *AttendanceService) Roster(ctx context.Context, teacher, class, session uuid.UUID, termIDs ...uuid.UUID) ([]model.AttendanceRosterStudent, error) {
 	term, termErr := requiredTerm(termIDs)
 	if termErr != nil {
 		return nil, termErr
@@ -89,9 +90,17 @@ func (s *AttendanceService) Roster(ctx context.Context, teacher, class, session 
 	if err != nil {
 		return nil, err
 	}
-	roster := make([]model.EntityReference, 0, len(students))
+	roster := make([]model.AttendanceRosterStudent, 0, len(students))
 	for _, student := range students {
-		roster = append(roster, model.EntityReference{ID: student.ID, Name: student.FullName})
+		admissionNumber := ""
+		if student.AdmissionNumber != nil {
+			admissionNumber = *student.AdmissionNumber
+		}
+		roster = append(roster, model.AttendanceRosterStudent{
+			ID:              student.ID,
+			Name:            student.FullName,
+			AdmissionNumber: admissionNumber,
+		})
 	}
 	return roster, nil
 }
@@ -218,6 +227,18 @@ func (s *AttendanceService) TeacherRecords(ctx context.Context, teacher uuid.UUI
 		return filtered, nil
 	}
 	return records, nil
+}
+
+// TeacherHistory returns date summaries after verifying the teacher's class-term assignment.
+func (s *AttendanceService) TeacherHistory(
+	ctx context.Context,
+	teacher uuid.UUID,
+	classID, sessionID, termID uuid.UUID,
+) ([]model.AttendanceHistoryEntry, error) {
+	if err := s.authorize(ctx, teacher, classID, sessionID, termID); err != nil {
+		return nil, err
+	}
+	return s.records.GetHistoryByClass(ctx, classID, sessionID, termID)
 }
 
 // StudentRecords reads attendance only for the authenticated student.

@@ -25,10 +25,6 @@ var (
 	ErrAcademicConflict        = errors.New("academic lifecycle conflict")
 )
 
-// One stable school-wide key serializes every lifecycle transaction across
-// application instances. Acquire it before any lifecycle DB reads or writes.
-const academicLifecycleLockKey int64 = 0x5343484f4f4c01
-
 type AcademicSessionService struct {
 	sessionRepo *repository.AcademicSessionRepository
 	termRepo    *repository.TermRepository
@@ -43,7 +39,7 @@ func (s *AcademicSessionService) beginLifecycle(ctx context.Context) (*sql.Tx, e
 	if err != nil {
 		return nil, fmt.Errorf("begin academic transaction: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, academicLifecycleLockKey); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, model.AcademicLifecycleLockKey); err != nil {
 		tx.Rollback()
 		return nil, fmt.Errorf("lock academic lifecycle: %w", err)
 	}
@@ -401,4 +397,66 @@ func (s *AcademicSessionService) GetActiveTerm(ctx context.Context, sessionID uu
 		return nil, err
 	}
 	return term, nil
+}
+
+// ActivePeriod reads the persisted lifecycle state under the same lock used by
+// activation and term restoration. Readers never activate remembered terms.
+// Missing activity is a normal empty result for background work.
+func (s *AcademicSessionService) ActivePeriod(ctx context.Context) (uuid.UUID, uuid.UUID, error) {
+	tx, err := s.beginLifecycle(ctx)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	defer tx.Rollback()
+	session, err := s.sessionRepo.GetActiveTx(ctx, tx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, uuid.Nil, nil
+	}
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	term, err := s.termRepo.GetActiveBySessionIDTx(ctx, tx, session.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, uuid.Nil, nil
+	}
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	return session.ID, term.ID, nil
+}
+
+// ActivePeriodDetails returns the active session and term from one
+// lifecycle-locked read.
+func (s *AcademicSessionService) ActivePeriodDetails(
+	ctx context.Context,
+) (*model.AcademicSession, *model.Term, error) {
+	tx, err := s.beginLifecycle(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+
+	session, err := s.sessionRepo.GetActiveTx(ctx, tx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+
+	term, err := s.termRepo.GetActiveBySessionIDTx(ctx, tx, session.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return session, term, nil
 }

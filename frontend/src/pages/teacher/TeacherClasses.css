@@ -1,0 +1,249 @@
+.teacher-classes,
+.teacher-classes * {
+  box-sizing: border-box;
+}
+
+.teacher-classes {
+  min-width: 0;
+  padding: 24px;
+  color: #f3f7ff;
+  background: #041a30;
+}
+
+.teacher-classes button,
+.teacher-classes input,
+.teacher-classes select {
+  font: inherit;
+}
+
+.teacher-classes button {
+  cursor: pointer;
+}
+
+.teacher-classes button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.teacher-classes :focus-visible {
+  outline: 2px solid #76c7ff;
+  outline-offset: 3px;
+}
+
+.teacher-classes__header,
+.teacher-classes__heading,
+.teacher-classes__toolbar,
+.teacher-classes__filters,
+.teacher-classes__pagination,
+.teacher-classes__pages,
+.teacher-classes__roles {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.teacher-classes__header,
+.teacher-classes__toolbar,
+.teacher-classes__pagination {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.teacher-classes__header {
+  margin-bottom: 20px;
+}
+
+.teacher-classes__heading > svg {
+  color: #58b5ff;
+  flex-shrink: 0;
+}
+
+.teacher-classes h1 {
+  margin: 0 0 5px;
+  font-size: clamp(23px, 2vw, 30px);
+}
+
+.teacher-classes__heading p {
+  margin: 0;
+  color: #bfd0e3;
+  font-size: 13px;
+}
+
+.teacher-classes__period {
+  padding: 14px 18px;
+  border: 1px solid #28577b;
+  border-radius: 8px;
+  background: #0b2b48;
+  font-size: 13px;
+}
+
+.teacher-classes__panel {
+  padding: 20px;
+  border: 1px solid #28577b;
+  border-radius: 10px;
+  background: #08243c;
+}
+
+.teacher-classes__toolbar {
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.teacher-classes h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.teacher-classes__filters {
+  flex-wrap: wrap;
+}
+
+.teacher-classes__search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: min(100%, 340px);
+  padding: 10px 12px;
+  border: 1px solid #2b597a;
+  border-radius: 7px;
+  color: #a6c9e5;
+  background: #061e33;
+}
+
+.teacher-classes__search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  color: #f3f7ff;
+  background: transparent;
+}
+
+.teacher-classes__search input::placeholder {
+  color: #98b6d0;
+}
+
+.teacher-classes__filters select {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #2b597a;
+  border-radius: 7px;
+  color: #f3f7ff;
+  background: #061e33;
+}
+
+.teacher-classes__scroll {
+  overflow-x: auto;
+}
+
+.teacher-classes__table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.teacher-classes__table th,
+.teacher-classes__table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid #234862;
+  text-align: left;
+}
+
+.teacher-classes__table thead {
+  color: #c7dff2;
+  background: #103654;
+}
+
+.teacher-classes__table tbody th {
+  font-weight: 500;
+}
+
+.teacher-classes__roles {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.teacher-classes__badge {
+  display: inline-block;
+  padding: 5px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.teacher-classes__badge--class {
+  color: #9ce8bd;
+  background: #124a38;
+}
+
+.teacher-classes__badge--subject {
+  color: #a6d9ff;
+  background: #10466e;
+}
+
+.teacher-classes__view,
+.teacher-classes__pages button,
+.teacher-classes__error button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid #2689ca;
+  border-radius: 6px;
+  color: #a6d9ff;
+  background: #0b304d;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.teacher-classes__pages button[aria-current="page"] {
+  color: white;
+  background: #0873e3;
+}
+
+.teacher-classes__pagination {
+  margin-top: 20px;
+  color: #b8cfe2;
+  font-size: 13px;
+}
+
+.teacher-classes__pages {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.teacher-classes__message {
+  padding: 22px 0;
+  color: #bdcfe2;
+  line-height: 1.6;
+}
+
+.teacher-classes__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px;
+  border: 1px solid #95526b;
+  border-radius: 8px;
+  color: #ffd1dc;
+  background: #3c2030;
+}
+
+@media (max-width: 700px) {
+  .teacher-classes {
+    padding: 16px;
+  }
+
+  .teacher-classes__panel {
+    padding: 14px;
+  }
+
+  .teacher-classes__filters,
+  .teacher-classes__search,
+  .teacher-classes__filters select {
+    width: 100%;
+  }
+}

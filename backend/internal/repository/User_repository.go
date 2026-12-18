@@ -344,6 +344,22 @@ func (r *UserRepository) UpdateUser(ctx context.Context, id uuid.UUID, req model
 func (r *UserRepository) UpdateUserTx(ctx context.Context, id uuid.UUID, req model.UpdateUserRequest, tx *sql.Tx) error {
 	return r.updateUser(tx, ctx, id, req)
 }
+
+func (r *UserRepository) DeleteUserTx(ctx context.Context, id uuid.UUID, tx *sql.Tx) error {
+	result, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1 AND role <> 'ADMIN'`, id)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 func (r *UserRepository) updateUser(q userExecutor, ctx context.Context, id uuid.UUID, req model.UpdateUserRequest) error {
 	query := `
 		UPDATE users

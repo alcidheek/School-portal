@@ -1,6 +1,17 @@
 import { authenticatedFetch } from "./authSession.ts";
 import { readApiResponse } from "./apiResponse.ts";
 
+export type StudentGender = "MALE" | "FEMALE" | "OTHER";
+export type GuardianRelationship = "FATHER" | "MOTHER" | "GUARDIAN" | "OTHER";
+
+export type StudentPersonalInformation = {
+  date_of_birth?: string | null;
+  gender?: StudentGender | null;
+  home_address?: string | null;
+  guardian_relationship?: GuardianRelationship | null;
+  guardian_email?: string | null;
+};
+
 // User information returned by the backend.
 export type AdminUser = {
   id: string;
@@ -20,6 +31,31 @@ export type AdminUser = {
   created_at: string;
   updated_at: string;
 };
+
+export type AdminUserDetails = AdminUser & StudentPersonalInformation;
+
+export async function getUserDetails(
+  id: string,
+  signal?: AbortSignal,
+): Promise<AdminUserDetails> {
+  const token = localStorage.getItem("token");
+  if (!token) throw new Error("Please sign in again.");
+  const response = await authenticatedFetch(
+    `http://localhost:8080/api/v1/admin/users/${encodeURIComponent(id)}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal,
+    },
+  );
+  const user = await readApiResponse<AdminUserDetails>(
+    response, "Unable to load user details.",
+  );
+  if (!user || user.id !== id) {
+    throw new Error("The user details response could not be read.");
+  }
+  return user;
+}
 
 // Shape returned by GET /api/v1/admin/users.
 type UsersResponse = {
@@ -44,6 +80,39 @@ export async function getUsers(): Promise<AdminUser[]> {
   const result = await readApiResponse<UsersResponse>(response, "Failed to fetch users");
 
   return result.users;
+}
+
+export type UpdateUserRequest = Partial<Pick<
+  AdminUser,
+  "full_name" | "email" | "phone" |
+  "guardian_name" | "guardian_phone" | "is_active"
+>> & {
+  date_of_birth?: string;
+  gender?: StudentGender | "";
+  home_address?: string;
+  guardian_relationship?: GuardianRelationship | "";
+  guardian_email?: string;
+};
+
+export async function updateUser(id: string, data: UpdateUserRequest): Promise<void> {
+  const token = localStorage.getItem("token");
+  const response = await authenticatedFetch(`http://localhost:8080/api/v1/admin/users/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (response.status === 204) return;
+  await readApiResponse<void>(response, "Failed to update user");
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  const token = localStorage.getItem("token");
+  const response = await authenticatedFetch(`http://localhost:8080/api/v1/admin/users/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (response.status === 204) return;
+  await readApiResponse<void>(response, "Failed to delete user");
 }
 
 // School class returned by the backend.
@@ -163,7 +232,7 @@ export async function getActiveTerm(
 }
 
 // Data required when the admin creates a user.
-export type CreateUserRequest = {
+export type CreateUserRequest = StudentPersonalInformation & {
   full_name: string;
   email: string;
   phone: string;

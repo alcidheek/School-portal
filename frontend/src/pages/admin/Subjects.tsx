@@ -124,6 +124,8 @@ function Subjects() {
     activeTerm?.id === selectedTermID &&
     activeTerm?.academic_session_id === selectedSessionID;
 
+    
+
   const filteredSubjects = useMemo(() => {
     const searchValue = search.trim().toLowerCase();
 

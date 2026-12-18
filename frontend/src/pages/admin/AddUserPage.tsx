@@ -4,6 +4,13 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import "./AddUserPage.css";
 
 import { createUser } from "../../services/adminService";
+import {
+  GUARDIAN_RELATIONSHIPS,
+  STUDENT_GENDERS,
+  normalizeStudentProfileForm,
+  studentToday,
+  type StudentProfileFormValues,
+} from "../../services/studentProfileForm";
 
 function AddUserPage() {
   const navigate = useNavigate();
@@ -25,6 +32,14 @@ function AddUserPage() {
   // Guardian details are required only for student accounts.
   const [guardianName, setGuardianName] = useState("");
   const [guardianPhone, setGuardianPhone] = useState("");
+  const [personalInformation, setPersonalInformation] =
+    useState<StudentProfileFormValues>({
+      date_of_birth: "",
+      gender: "",
+      home_address: "",
+      guardian_relationship: "",
+      guardian_email: "",
+    });
 
   // Submission states.
   const [loading, setLoading] = useState(false);
@@ -52,6 +67,9 @@ function AddUserPage() {
       if (role === "STUDENT" && (!guardianName.trim() || guardianName.trim().length > 255 || !validPhone(guardianPhone))) {
         throw new Error("Enter a guardian name and a valid guardian phone number.");
       }
+      const profile = role === "STUDENT"
+        ? normalizeStudentProfileForm(personalInformation, true)
+        : null;
       await createUser({
         full_name: fullName.trim(),
         email: email.trim().toLowerCase(),
@@ -61,6 +79,11 @@ function AddUserPage() {
         ...(role === "STUDENT" && {
           guardian_name: guardianName.trim(),
           guardian_phone: guardianPhone.trim(),
+        }),
+        ...(profile && {
+          ...profile,
+          gender: profile.gender || undefined,
+          guardian_relationship: profile.guardian_relationship || undefined,
         }),
       });
 
@@ -103,6 +126,11 @@ function AddUserPage() {
               className="add-user-form"
               onSubmit={handleSubmit}
             >
+              {role === "STUDENT" && (
+                <h3 className="student-registration-section full-width">
+                  Account Information
+                </h3>
+              )}
               {/* User role */}
               <div className="form-group full-width">
                 <label htmlFor="role">User Role</label>
@@ -190,6 +218,42 @@ function AddUserPage() {
               {/* Student-only guardian information */}
               {role === "STUDENT" && (
                 <>
+                  <h3 className="student-registration-section full-width">
+                    Student Personal Information
+                  </h3>
+                  <div className="form-group">
+                    <label htmlFor="dateOfBirth">Date of Birth</label>
+                    <input id="dateOfBirth" type="date" required
+                      max={studentToday()}
+                      value={personalInformation.date_of_birth}
+                      onChange={(event) => setPersonalInformation((current) => ({
+                        ...current, date_of_birth: event.target.value,
+                      }))} />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="gender">Gender</label>
+                    <select id="gender" required value={personalInformation.gender}
+                      onChange={(event) => setPersonalInformation((current) => ({
+                        ...current,
+                        gender: event.target.value as StudentProfileFormValues["gender"],
+                      }))}>
+                      <option value="">Select gender</option>
+                      {STUDENT_GENDERS.map((item) => (
+                        <option key={item.value} value={item.value}>{item.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group full-width">
+                    <label htmlFor="homeAddress">Home Address</label>
+                    <textarea id="homeAddress" required rows={3} maxLength={2000}
+                      value={personalInformation.home_address}
+                      onChange={(event) => setPersonalInformation((current) => ({
+                        ...current, home_address: event.target.value,
+                      }))} />
+                  </div>
+                  <h3 className="student-registration-section full-width">
+                    Parent/Guardian Information
+                  </h3>
                   <div className="form-group">
                     <label htmlFor="guardianName">
                       Guardian Name
@@ -220,6 +284,29 @@ function AddUserPage() {
                         setGuardianPhone(event.target.value)
                       }
                     />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="guardianRelationship">Guardian Relationship</label>
+                    <select id="guardianRelationship" required
+                      value={personalInformation.guardian_relationship}
+                      onChange={(event) => setPersonalInformation((current) => ({
+                        ...current,
+                        guardian_relationship: event.target.value as
+                          StudentProfileFormValues["guardian_relationship"],
+                      }))}>
+                      <option value="">Select relationship</option>
+                      {GUARDIAN_RELATIONSHIPS.map((item) => (
+                        <option key={item.value} value={item.value}>{item.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="guardianEmail">Guardian Email Address (optional)</label>
+                    <input id="guardianEmail" type="email" maxLength={255}
+                      value={personalInformation.guardian_email}
+                      onChange={(event) => setPersonalInformation((current) => ({
+                        ...current, guardian_email: event.target.value,
+                      }))} />
                   </div>
                 </>
               )}

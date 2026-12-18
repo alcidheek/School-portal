@@ -6,6 +6,10 @@ import (
 	"github.com/google/uuid"
 )
 
+// AcademicLifecycleLockKey serializes academic period lifecycle changes
+// with operations that must validate against the active period.
+const AcademicLifecycleLockKey int64 = 0x5343484f4f4c01
+
 type AcademicSession struct {
 	ID               uuid.UUID     `json:"id"`
 	Name             string        `json:"name"`

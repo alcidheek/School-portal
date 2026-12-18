@@ -18,6 +18,7 @@ import (
 	"github.com/alcidheek/school-portal/database"
 	"github.com/alcidheek/school-portal/internal/handler"
 	"github.com/alcidheek/school-portal/internal/mail"
+	"github.com/alcidheek/school-portal/internal/notification"
 	"github.com/alcidheek/school-portal/internal/repository"
 	"github.com/alcidheek/school-portal/internal/service"
 	"github.com/alcidheek/school-portal/internal/storage"
@@ -71,6 +72,9 @@ func main() {
 	teacherAssignmentRepo := repository.NewTeacherAssignmentRepository(db)
 	resultRepo := repository.NewResultRepository(db)
 	attendanceRepo := repository.NewAttendanceRepository(db)
+	timetableRepo := repository.NewTimetableRepository(db)
+	notificationRepo := repository.NewNotificationRepository(db)
+	announcementRepo := repository.NewAnnouncementRepository(db)
 	schoolProfileRepo := repository.NewSchoolProfileRepository(db)
 
 	// Service
@@ -106,7 +110,25 @@ func main() {
 		termRepo,
 		studentEnrollmentRepo,
 		teacherAssignmentRepo,
+		service.NewResultSignatureService(mediaStorage),
 	)
+	timetableService, err := service.NewTimetableService(
+		timetableRepo, userRepo, academicSessionRepo, termRepo, classRepo,
+		subjectRepo, teacherAssignmentRepo, resultRepo,
+	)
+	if err != nil {
+		log.Fatalf("initialize timetable service: %v", err)
+	}
+
+	notificationService, err := notification.NewService(notificationRepo)
+	if err != nil {
+		log.Fatalf("initialize notification service: %v", err)
+	}
+	announcementService := service.NewAnnouncementService(
+		announcementRepo, userRepo, teacherAssignmentRepo, academicSessionRepo, termRepo,
+	)
+
+	activePeriodResolver := academicSessionService.ActivePeriod
 
 	log.Println("Checking initial admin...")
 
@@ -133,12 +155,14 @@ func main() {
 	studentEnrollmentHandler := handler.NewStudentEnrollmentHandler(studentEnrollmentService)
 	teacherAssignmentHandler := handler.NewTeacherAssignmentHandler(teacherAssignmentService)
 	resultHandler := handler.NewResultHandler(resultService)
+	timetableHandler := handler.NewTimetableHandler(timetableService)
 	attendanceHandler := handler.NewAttendanceHandler(service.NewAttendanceService(
 		attendanceRepo, studentEnrollmentRepo, teacherAssignmentRepo, termRepo, userRepo,
 	))
+	announcementHandler := handler.NewAnnouncementHandler(announcementService)
 	// Routes
 	limiters := routes.NewAuthenticationRateLimiters()
-	router := routes.SetupRoutesWithMedia(
+	router := routes.SetupRoutesWithAnnouncements(
 		userHandler,
 		academicSessionHandler,
 		classHandler,
@@ -149,6 +173,9 @@ func main() {
 		attendanceHandler,
 		schoolProfileHandler,
 		mediaHandler,
+		timetableHandler,
+		handler.NewNotificationHandler(notificationService),
+		announcementHandler,
 		cfg.JWTSecret,
 		limiters,
 	)
@@ -170,8 +197,25 @@ func main() {
 	}()
 	cleanup := worker.NewAuthenticationCleanup(service.NewAuthenticationCleanupService(
 		repository.NewAuthenticationCleanupRepository(db)), log.Default())
+
+	reminderWorker, err := worker.NewTimetableReminder(
+		timetableService,
+		notificationService,
+		activePeriodResolver,
+		log.Default(),
+	)
+	if err != nil {
+		log.Fatalf("initialize timetable reminder worker: %v", err)
+	}
+
 	workerDone := make(chan struct{})
 	go func() { defer close(workerDone); cleanup.Run(workerCtx) }()
+	reminderDone := make(chan struct{})
+
+	go func() {
+		defer close(reminderDone)
+		reminderWorker.Run(workerCtx)
+	}()
 	server := &http.Server{Addr: ":8080", Handler: corsRouter}
 	serverErrors := make(chan error, 1)
 	go func() { serverErrors <- server.ListenAndServe() }()
@@ -194,6 +238,7 @@ func main() {
 	}
 	<-workerDone
 	<-rateCleanupDone
+	<-reminderDone
 	log.Println("Server and authentication cleanup worker stopped")
 	if serverFailure != nil {
 		// Fatal exits skip defers: close PostgreSQL explicitly after the worker

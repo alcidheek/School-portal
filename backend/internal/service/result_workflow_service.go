@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"github.com/alcidheek/school-portal/internal/model"
+	"github.com/alcidheek/school-portal/internal/repository"
 	"github.com/google/uuid"
 	"math"
 	"strings"
@@ -104,6 +107,14 @@ func (s *ResultService) TransitionBatch(ctx context.Context, actor uuid.UUID, p 
 	if err = s.resultRepo.Transition(ctx, tx, actor, p, action, reason); err != nil {
 		return err
 	}
+	if action == "submitted" {
+		// Compilation shares this submission transaction and its advisory lock.
+		// Earlier subject submissions leave the class uncompiled; the final
+		// complete submission creates the snapshot exactly once.
+		if _, err = s.resultRepo.CompileClassResultAfterSubmission(ctx, tx, actor, p); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 func (s *ResultService) PublishClassTerm(ctx context.Context, actor uuid.UUID, p model.ResultPeriod) (*model.ResultPublication, error) {
@@ -130,6 +141,438 @@ func (s *ResultService) PublishClassTerm(ctx context.Context, actor uuid.UUID, p
 	}
 	return publication, nil
 }
+
+func (s *ResultService) CompileClassResult(
+	ctx context.Context,
+	actor uuid.UUID,
+	p model.ResultPeriod,
+) (*model.ClassResultVersion, error) {
+	if err := validateResultPeriod(p, false, true); err != nil {
+		return nil, err
+	}
+	if p.SubjectID != uuid.Nil {
+		return nil, fmt.Errorf("%w: class compilation requires the whole class-term", ErrInvalidInput)
+	}
+	if _, err := activeAcademicActor(ctx, s.userRepo, actor, model.RoleTeacher); err != nil {
+		return nil, err
+	}
+
+	tx, err := s.resultRepo.BeginWorkflow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	version, err := s.resultRepo.CompileClassResult(ctx, tx, actor, p)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return version, nil
+}
+
+func (s *ResultService) ReviewClassResult(
+	ctx context.Context,
+	actor uuid.UUID,
+	versionID uuid.UUID,
+) (*model.ClassResultReview, error) {
+	if versionID == uuid.Nil {
+		return nil, ErrInvalidInput
+	}
+	user, err := activeAcademicActor(ctx, s.userRepo, actor, model.RoleAdmin, model.RoleTeacher)
+	if err != nil {
+		return nil, err
+	}
+
+	tx, err := s.resultRepo.BeginWorkflow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	if err = s.resultRepo.AuthorizeWorkflow(ctx, tx, actor, model.ResultPeriod{}, user.Role); err != nil {
+		return nil, err
+	}
+	review, err := s.resultRepo.ClassResultReview(ctx, tx, versionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if user.Role == model.RoleTeacher {
+		allowed, accessErr := s.assignmentRepo.IsClassTeacher(
+			ctx, actor, review.Version.ClassID,
+			review.Version.AcademicSessionID, review.Version.TermID,
+		)
+		if accessErr != nil {
+			return nil, accessErr
+		}
+		if !allowed {
+			return nil, ErrResourceForbidden
+		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return review, nil
+}
+
+func (s *ResultService) ReviewLatestClassResult(
+	ctx context.Context,
+	actor uuid.UUID,
+	p model.ResultPeriod,
+) (*model.ClassResultReview, error) {
+	if err := validateResultPeriod(p, false, true); err != nil {
+		return nil, err
+	}
+	if p.SubjectID != uuid.Nil {
+		return nil, fmt.Errorf("%w: class-result review requires the whole class-term", ErrInvalidInput)
+	}
+	user, err := activeAcademicActor(ctx, s.userRepo, actor, model.RoleAdmin, model.RoleTeacher)
+	if err != nil {
+		return nil, err
+	}
+
+	tx, err := s.resultRepo.BeginWorkflow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	if err = s.resultRepo.AuthorizeWorkflow(ctx, tx, actor, p, user.Role); err != nil {
+		return nil, err
+	}
+	if err = s.resultRepo.ValidatePeriod(ctx, tx, p, false); err != nil {
+		return nil, err
+	}
+	if user.Role == model.RoleTeacher {
+		allowed, accessErr := s.assignmentRepo.IsClassTeacher(
+			ctx, actor, p.ClassID, p.AcademicSessionID, p.TermID,
+		)
+		if accessErr != nil {
+			return nil, accessErr
+		}
+		if !allowed {
+			return nil, ErrResourceForbidden
+		}
+	}
+
+	review, err := s.resultRepo.LatestClassResultReview(ctx, tx, p)
+	noVersion := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !noVersion {
+		return nil, err
+	}
+
+	// Opening the authorized Class Teacher review also recovers class terms
+	// whose subject batches were all submitted before automatic compilation
+	// was available. BeginWorkflow holds the shared advisory lock, so concurrent
+	// page loads cannot create duplicate versions.
+	shouldCompile := user.Role == model.RoleTeacher &&
+		(noVersion || review.Version.Status == "returned" || review.Version.Status == "superseded")
+	if shouldCompile {
+		progress, progressErr := s.resultRepo.Review(ctx, tx, p)
+		if progressErr != nil {
+			return nil, progressErr
+		}
+		allSubmitted := len(progress.Batches) > 0
+		for _, batch := range progress.Batches {
+			if batch.Status != "submitted" && batch.Status != "approved" {
+				allSubmitted = false
+				break
+			}
+		}
+
+		if allSubmitted {
+			if progress.Publication != nil {
+				return nil, fmt.Errorf("%w: a published class-term cannot be recompiled", repository.ErrResultWorkflowConflict)
+			}
+			version, compileErr := s.resultRepo.CompileClassResult(ctx, tx, actor, p)
+			if compileErr != nil {
+				return nil, compileErr
+			}
+			review, err = s.resultRepo.ClassResultReview(ctx, tx, version.ID)
+			if err != nil {
+				return nil, err
+			}
+		} else if noVersion {
+			return nil, ErrNotFound
+		}
+	} else if noVersion {
+		return nil, ErrNotFound
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return review, nil
+}
+
+func (s *ResultService) ReviewClassSubmissionProgress(
+	ctx context.Context,
+	actor uuid.UUID,
+	p model.ResultPeriod,
+) (*model.ResultReview, error) {
+	if err := validateResultPeriod(p, false, true); err != nil {
+		return nil, err
+	}
+	if p.SubjectID != uuid.Nil {
+		return nil, fmt.Errorf("%w: class submission progress requires the whole class-term", ErrInvalidInput)
+	}
+	if _, err := activeAcademicActor(ctx, s.userRepo, actor, model.RoleTeacher); err != nil {
+		return nil, err
+	}
+
+	tx, err := s.resultRepo.BeginWorkflow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	if err = s.resultRepo.AuthorizeWorkflow(ctx, tx, actor, p, model.RoleTeacher); err != nil {
+		return nil, err
+	}
+	allowed, err := s.assignmentRepo.IsClassTeacher(
+		ctx, actor, p.ClassID, p.AcademicSessionID, p.TermID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, ErrResourceForbidden
+	}
+	if err = s.resultRepo.ValidatePeriod(ctx, tx, p, false); err != nil {
+		return nil, err
+	}
+	review, err := s.resultRepo.Review(ctx, tx, p)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return review, nil
+}
+
+func (s *ResultService) SaveClassResultRemarks(
+	ctx context.Context,
+	actor uuid.UUID,
+	versionID uuid.UUID,
+	remarks map[uuid.UUID]string,
+) error {
+	if versionID == uuid.Nil || len(remarks) == 0 {
+		return ErrInvalidInput
+	}
+	user, err := activeAcademicActor(ctx, s.userRepo, actor, model.RoleAdmin, model.RoleTeacher)
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.resultRepo.BeginWorkflow(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	review, err := s.resultRepo.ClassResultReview(ctx, tx, versionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	period := model.ResultPeriod{
+		ClassID:           review.Version.ClassID,
+		AcademicSessionID: review.Version.AcademicSessionID,
+		TermID:            review.Version.TermID,
+	}
+	if err = s.resultRepo.AuthorizeWorkflow(ctx, tx, actor, period, user.Role); err != nil {
+		return err
+	}
+	if user.Role == model.RoleTeacher {
+		allowed, accessErr := s.assignmentRepo.IsClassTeacher(
+			ctx, actor, period.ClassID, period.AcademicSessionID, period.TermID,
+		)
+		if accessErr != nil {
+			return accessErr
+		}
+		if !allowed {
+			return ErrResourceForbidden
+		}
+	}
+	if err = s.resultRepo.SaveClassResultRemarks(ctx, tx, actor, user.Role, versionID, remarks); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *ResultService) SignClassResult(
+	ctx context.Context,
+	actor uuid.UUID,
+	versionID uuid.UUID,
+) (*model.ClassResultVersion, error) {
+	if versionID == uuid.Nil {
+		return nil, ErrInvalidInput
+	}
+	if _, err := activeAcademicActor(ctx, s.userRepo, actor, model.RoleTeacher); err != nil {
+		return nil, err
+	}
+
+	tx, err := s.resultRepo.BeginWorkflow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	review, err := s.resultRepo.ClassResultReview(ctx, tx, versionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	period := model.ResultPeriod{
+		ClassID:           review.Version.ClassID,
+		AcademicSessionID: review.Version.AcademicSessionID,
+		TermID:            review.Version.TermID,
+	}
+	if err = s.resultRepo.AuthorizeWorkflow(ctx, tx, actor, period, model.RoleTeacher); err != nil {
+		return nil, err
+	}
+	allowed, err := s.assignmentRepo.IsClassTeacher(
+		ctx, actor, period.ClassID, period.AcademicSessionID, period.TermID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, ErrResourceForbidden
+	}
+	snapshot, err := s.signatureService.Capture(
+		ctx, tx, actor, versionID, model.RoleTeacher,
+	)
+	if err != nil {
+		return nil, err
+	}
+	version, err := s.resultRepo.SignClassResult(
+		ctx, tx, actor, versionID, snapshot.ObjectKey,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return version, nil
+}
+
+func (s *ResultService) ApproveClassResult(
+	ctx context.Context,
+	actor uuid.UUID,
+	versionID uuid.UUID,
+) (*model.ClassResultVersion, error) {
+	if versionID == uuid.Nil {
+		return nil, ErrInvalidInput
+	}
+	if _, err := activeAcademicActor(ctx, s.userRepo, actor, model.RoleAdmin); err != nil {
+		return nil, err
+	}
+
+	tx, err := s.resultRepo.BeginWorkflow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	review, err := s.resultRepo.ClassResultReview(ctx, tx, versionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	period := model.ResultPeriod{
+		ClassID:           review.Version.ClassID,
+		AcademicSessionID: review.Version.AcademicSessionID,
+		TermID:            review.Version.TermID,
+	}
+	if err = s.resultRepo.AuthorizeWorkflow(ctx, tx, actor, period, model.RoleAdmin); err != nil {
+		return nil, err
+	}
+	snapshot, err := s.signatureService.Capture(
+		ctx, tx, actor, versionID, model.RoleAdmin,
+	)
+	if err != nil {
+		return nil, err
+	}
+	version, err := s.resultRepo.ApproveClassResult(
+		ctx, tx, actor, versionID, snapshot.ObjectKey,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return version, nil
+}
+
+func (s *ResultService) ReturnClassResult(
+	ctx context.Context,
+	actor uuid.UUID,
+	versionID uuid.UUID,
+	reason string,
+	subjectIDs ...uuid.UUID,
+) (*model.ClassResultVersion, error) {
+	reason = strings.TrimSpace(reason)
+	if versionID == uuid.Nil || reason == "" || len(reason) > 2000 || len(subjectIDs) == 0 {
+		return nil, ErrInvalidInput
+	}
+	seen := make(map[uuid.UUID]bool, len(subjectIDs))
+	for _, id := range subjectIDs {
+		if id == uuid.Nil || seen[id] {
+			return nil, ErrInvalidInput
+		}
+		seen[id] = true
+	}
+	if _, err := activeAcademicActor(ctx, s.userRepo, actor, model.RoleAdmin); err != nil {
+		return nil, err
+	}
+
+	tx, err := s.resultRepo.BeginWorkflow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	review, err := s.resultRepo.ClassResultReview(ctx, tx, versionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	period := model.ResultPeriod{
+		ClassID:           review.Version.ClassID,
+		AcademicSessionID: review.Version.AcademicSessionID,
+		TermID:            review.Version.TermID,
+	}
+	if err = s.resultRepo.AuthorizeWorkflow(ctx, tx, actor, period, model.RoleAdmin); err != nil {
+		return nil, err
+	}
+	version, err := s.resultRepo.ReturnClassResult(ctx, tx, actor, versionID, reason, subjectIDs...)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return version, nil
+}
+
 func (s *ResultService) ManageOfferings(ctx context.Context, actor uuid.UUID, p model.ResultPeriod, operation string) ([]model.EntityReference, error) {
 	var change *model.TermConfigurationChange
 	switch operation {

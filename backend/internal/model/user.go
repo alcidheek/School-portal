@@ -22,6 +22,7 @@ type User struct {
 	Phone                   string    `json:"phone"`
 	PasswordHash            string    `json:"-"`
 	ProfilePictureObjectKey *string   `json:"-"`
+	SignatureObjectKey      *string   `json:"-"`
 	Role                    Role      `json:"role"`
 	AdmissionNumber         *string   `json:"admission_number,omitempty"`
 	EmployeeNumber          *string   `json:"employee_number,omitempty"`
@@ -33,6 +34,7 @@ type User struct {
 }
 
 type UpdateUserRequest struct {
+	StudentProfile
 	FullName      *string `json:"full_name"`
 	Email         *string `json:"email"`
 	Phone         *string `json:"phone"`

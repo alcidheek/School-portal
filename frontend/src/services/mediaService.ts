@@ -6,7 +6,7 @@ const API_BASE = "http://localhost:8080/api/v1";
 
 export const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
 
-export type MediaKind = "school-logo" | "profile-picture";
+export type MediaKind = "school-logo" | "profile-picture" | "signature";
 
 export type MediaUploadResponse = {
   url: string;
@@ -23,6 +23,10 @@ const MEDIA_PATHS: Record<MediaKind, {
   "profile-picture": {
     read: "/users/me/profile-picture",
     write: "/users/me/profile-picture",
+  },
+  signature: {
+    read: "/users/me/signature",
+    write: "/users/me/signature",
   },
 };
 
@@ -56,12 +60,20 @@ export function validateImage(file: File): string | null {
   return null;
 }
 
+export function validateSignature(file: File): string | null {
+  if (file.type !== "image/png" || !/\.png$/i.test(file.name)) {
+    return "Please select a PNG signature image.";
+  }
+  return validateImage(file);
+}
+
 // Upload or replace an image.
 export async function uploadMedia(
   kind: MediaKind,
   file: File
 ): Promise<MediaUploadResponse> {
-  const validationError = validateImage(file);
+  const validationError =
+    kind === "signature" ? validateSignature(file) : validateImage(file);
 
   if (validationError) {
     throw new Error(validationError);

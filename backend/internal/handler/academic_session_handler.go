@@ -175,6 +175,49 @@ func (h *AcademicSessionHandler) GetActiveTerm(
 	json.NewEncoder(w).Encode(term)
 }
 
+// GetTeacherActivePeriod exposes the active period details teachers need to
+// load assignments and constrain attendance dates.
+func (h *AcademicSessionHandler) GetTeacherActivePeriod(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	session, term, err := h.sessionService.ActivePeriodDetails(r.Context())
+	if err != nil {
+		httpresponse.Error(
+			w,
+			"failed to fetch active academic period",
+			http.StatusInternalServerError,
+		)
+		return
+	}
+	if session == nil || term == nil {
+		httpresponse.Error(
+			w,
+			"active academic period not found",
+			http.StatusNotFound,
+		)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(struct {
+		AcademicSessionID   uuid.UUID `json:"academic_session_id"`
+		TermID              uuid.UUID `json:"term_id"`
+		AcademicSessionName string    `json:"academic_session_name"`
+		TermName            string    `json:"term_name"`
+		TermStartDate       string    `json:"term_start_date"`
+		TermEndDate         string    `json:"term_end_date"`
+	}{
+		AcademicSessionID:   session.ID,
+		TermID:              term.ID,
+		AcademicSessionName: session.Name,
+		TermName:            string(term.Name),
+		TermStartDate:       term.StartDate.Format("2006-01-02"),
+		TermEndDate:         term.EndDate.Format("2006-01-02"),
+	})
+}
+
 func (handler *AcademicSessionHandler) ListTerms(response http.ResponseWriter, request *http.Request) {
 	sessionID, err := uuid.Parse(request.PathValue("id"))
 	if err != nil {

@@ -27,14 +27,15 @@ type CreateResultRequest struct {
 }
 
 type ResultService struct {
-	resultRepo     *repository.ResultRepository
-	userRepo       *repository.UserRepository
-	subjectRepo    *repository.SubjectRepository
-	classRepo      *repository.ClassRepository
-	sessionRepo    *repository.AcademicSessionRepository
-	termRepo       *repository.TermRepository
-	enrollmentRepo *repository.StudentEnrollmentRepository
-	assignmentRepo *repository.TeacherAssignmentRepository
+	signatureService *ResultSignatureService
+	resultRepo       *repository.ResultRepository
+	userRepo         *repository.UserRepository
+	subjectRepo      *repository.SubjectRepository
+	classRepo        *repository.ClassRepository
+	sessionRepo      *repository.AcademicSessionRepository
+	termRepo         *repository.TermRepository
+	enrollmentRepo   *repository.StudentEnrollmentRepository
+	assignmentRepo   *repository.TeacherAssignmentRepository
 }
 
 func NewResultService(
@@ -46,16 +47,22 @@ func NewResultService(
 	termRepo *repository.TermRepository,
 	enrollmentRepo *repository.StudentEnrollmentRepository,
 	assignmentRepo *repository.TeacherAssignmentRepository,
+	signatureServices ...*ResultSignatureService,
 ) *ResultService {
+	signatureService := NewResultSignatureService(nil)
+	if len(signatureServices) > 0 && signatureServices[0] != nil {
+		signatureService = signatureServices[0]
+	}
 	return &ResultService{
-		resultRepo:     resultRepo,
-		userRepo:       userRepo,
-		subjectRepo:    subjectRepo,
-		classRepo:      classRepo,
-		sessionRepo:    sessionRepo,
-		termRepo:       termRepo,
-		enrollmentRepo: enrollmentRepo,
-		assignmentRepo: assignmentRepo,
+		signatureService: signatureService,
+		resultRepo:       resultRepo,
+		userRepo:         userRepo,
+		subjectRepo:      subjectRepo,
+		classRepo:        classRepo,
+		sessionRepo:      sessionRepo,
+		termRepo:         termRepo,
+		enrollmentRepo:   enrollmentRepo,
+		assignmentRepo:   assignmentRepo,
 	}
 }
 
@@ -292,4 +299,46 @@ func (s *ResultService) GetStudentResults(
 	}
 
 	return results, nil
+}
+
+func (s *ResultService) GetPublishedClassReportCard(
+	ctx context.Context,
+	studentID uuid.UUID,
+	academicSessionID uuid.UUID,
+	termID uuid.UUID,
+	classIDs ...uuid.UUID,
+) (*model.PublishedClassReportCard, error) {
+	if studentID == uuid.Nil {
+		return nil, ErrAuthentication
+	}
+	if academicSessionID == uuid.Nil || termID == uuid.Nil {
+		return nil, fmt.Errorf("%w: academic_session_id and term_id are required", ErrInvalidInput)
+	}
+	if len(classIDs) > 1 || (len(classIDs) == 1 && classIDs[0] == uuid.Nil) {
+		return nil, fmt.Errorf("%w: valid class_id is required", ErrInvalidInput)
+	}
+	if _, err := activeAcademicActor(ctx, s.userRepo, studentID, model.RoleStudent); err != nil {
+		return nil, err
+	}
+	term, err := s.termRepo.GetByID(ctx, termID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: term not found", ErrNotFound)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get term: %w", err)
+	}
+	if term.AcademicSessionID != academicSessionID {
+		return nil, fmt.Errorf("%w: term does not belong to the academic session", ErrInvalidInput)
+	}
+
+	card, err := s.resultRepo.GetPublishedClassReportCard(
+		ctx, studentID, academicSessionID, termID, classIDs...,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get published class report card: %w", err)
+	}
+	return card, nil
 }

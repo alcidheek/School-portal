@@ -53,6 +53,11 @@ async function mount(response, options = {}) {
   if (cachedUser) { localStorage.setItem('token', 'old-token'); localStorage.setItem('user', JSON.stringify(cachedUser)); }
   requests = [];
   globalThis.fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === '/api/v1/users/me/profile-picture' ||
+        path === '/api/v1/users/me/signature') {
+      return new Response(null, { status: 404 });
+    }
     requests.push({ url, init });
     if (init.method === 'GET') return options.accountResponse ?? json({ user_id: admin.id, email: admin.email, role: 'ADMIN' });
     return response(url, init);

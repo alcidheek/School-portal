@@ -1,0 +1,682 @@
+.teacher-announcements {
+  min-width: 0;
+  padding: 24px;
+  color: #f3f7ff;
+}
+
+.teacher-announcements,
+.teacher-announcements * {
+  box-sizing: border-box;
+}
+
+.teacher-announcements button,
+.teacher-announcements input,
+.teacher-announcements textarea,
+.teacher-announcements select {
+  font: inherit;
+}
+
+.teacher-announcements button {
+  cursor: pointer;
+}
+
+.teacher-announcements button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.teacher-announcements__header,
+.teacher-announcements__title-row,
+.teacher-announcements__toolbar,
+.teacher-announcements__controls,
+.teacher-announcements__filters,
+.teacher-announcements__dialog-heading,
+.teacher-announcements__dialog-actions {
+  display: flex;
+  align-items: center;
+}
+
+.teacher-announcements__header {
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.teacher-announcements__title-row {
+  min-width: 0;
+  gap: 13px;
+}
+
+.teacher-announcements__heading-icon {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  flex: 0 0 auto;
+  color: #72bbff;
+  background: #0b3d6b;
+  border-radius: 10px;
+}
+
+.teacher-announcements h1 {
+  margin: 0 0 5px;
+  color: #fff;
+  font-size: clamp(23px, 2.2vw, 30px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.teacher-announcements__title-row p {
+  margin: 0;
+  color: #d8e6fa;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.teacher-announcements__primary,
+.teacher-announcements__secondary,
+.teacher-announcements__danger {
+  min-height: 38px;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.teacher-announcements__primary {
+  color: #fff;
+  background: #087cf4;
+}
+
+.teacher-announcements__primary:hover:not(:disabled) {
+  background: #056ad4;
+}
+
+.teacher-announcements__secondary {
+  color: #d8eaff;
+  background: #12304d;
+  border-color: #285070;
+}
+
+.teacher-announcements__secondary:hover:not(:disabled) {
+  background: #174064;
+  border-color: #3985c8;
+}
+
+.teacher-announcements__danger {
+  color: #fff;
+  background: #bb3946;
+}
+
+.teacher-announcements__danger:hover:not(:disabled) {
+  background: #d04754;
+}
+
+.teacher-announcements__notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  color: #a9f1cb;
+  background: #0a3b35;
+  border: 1px solid #176954;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.teacher-announcements__notice button,
+.teacher-announcements__dialog-heading > button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: #bdd3e9;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+
+.teacher-announcements__notice button:hover,
+.teacher-announcements__dialog-heading > button:hover:not(:disabled) {
+  color: #fff;
+  background: #ffffff12;
+}
+
+.teacher-announcements__state {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.teacher-announcements__state button,
+.teacher-announcements__empty button {
+  margin-left: 8px;
+  padding: 0;
+  color: #9ed0ff;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+}
+
+.teacher-announcements__error,
+.teacher-announcements__inline-error {
+  color: #ffb6b6;
+  background: rgba(194, 57, 65, 0.12);
+  border: 1px solid #8f3541;
+}
+
+.teacher-announcements__panel {
+  min-width: 0;
+  overflow: visible;
+  background: #06213a;
+  border: 1px solid #1c4a70;
+  border-radius: 12px;
+}
+
+.teacher-announcements__toolbar {
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border-bottom: 1px solid #1c4264;
+}
+
+.teacher-announcements__filters {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.teacher-announcements__filter {
+  min-height: 34px;
+  padding: 0 13px;
+  color: #dbe8f8;
+  background: #06213a;
+  border: 1px solid #1c4a70;
+  border-radius: 20px;
+  font-size: 12px;
+}
+
+.teacher-announcements__filter[aria-pressed="true"] {
+  color: #fff;
+  background: #0b5caf;
+  border-color: #3189ec;
+}
+
+.teacher-announcements__controls {
+  justify-content: flex-end;
+  gap: 9px;
+  min-width: 0;
+}
+
+.teacher-announcements__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(280px, 100%);
+  min-height: 36px;
+  padding: 0 11px;
+  color: #8eb6d8;
+  background: #092c4b;
+  border: 1px solid #1c4a70;
+  border-radius: 7px;
+}
+
+.teacher-announcements__search:focus-within {
+  border-color: #3189ec;
+  box-shadow: 0 0 0 2px #3189ec30;
+}
+
+.teacher-announcements__search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  color: #f3f7ff;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font-size: 12px;
+}
+
+.teacher-announcements__search input::placeholder {
+  color: #8da9c4;
+}
+
+.teacher-announcements__controls select,
+.teacher-announcements__field input,
+.teacher-announcements__field textarea {
+  min-height: 38px;
+  padding: 9px 11px;
+  color: #eff6ff;
+  background: #092c4b;
+  border: 1px solid #1d5079;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.teacher-announcements__controls select {
+  max-width: 220px;
+}
+
+.teacher-announcements__controls select:focus,
+.teacher-announcements__field input:focus,
+.teacher-announcements__field textarea:focus {
+  border-color: #3189ec;
+  outline: 2px solid #3189ec45;
+  outline-offset: 1px;
+}
+
+.teacher-announcements__table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.teacher-announcements__table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.teacher-announcements__table thead {
+  color: #d6e8f9;
+  background: #0b3152;
+}
+
+.teacher-announcements__table th,
+.teacher-announcements__table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid #1b4262;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.teacher-announcements__table th {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.teacher-announcements__table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.teacher-announcements__table tbody tr:hover {
+  background: #0a2b47;
+}
+
+.teacher-announcements__title-cell {
+  width: 40%;
+  min-width: 260px;
+}
+
+.teacher-announcements__title-cell strong,
+.teacher-announcements__title-cell span {
+  display: block;
+}
+
+.teacher-announcements__title-cell strong {
+  margin-bottom: 4px;
+  color: #f4f8ff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.teacher-announcements__title-cell span {
+  max-width: 520px;
+  overflow: hidden;
+  color: #9eb8d1;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+}
+
+.teacher-announcements__classes-cell {
+  max-width: 230px;
+  color: #c4d5e7;
+  line-height: 1.5;
+}
+
+.teacher-announcements__badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 23px;
+  padding: 3px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.teacher-announcements__badge--published {
+  color: #8de4b4;
+  background: #0d493b;
+  border: 1px solid #17694f;
+}
+
+.teacher-announcements__badge--draft {
+  color: #a7d1ff;
+  background: #103d6d;
+  border: 1px solid #215b88;
+}
+
+.teacher-announcements__table time {
+  color: #a9bfd7;
+  white-space: nowrap;
+}
+
+.teacher-announcements__actions-cell {
+  width: 56px;
+  text-align: right !important;
+}
+
+.teacher-announcements__action-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: #c2d3e8;
+  background: transparent;
+  border: 1px solid #254762;
+  border-radius: 7px;
+}
+
+.teacher-announcements__action-button:hover,
+.teacher-announcements__action-button:focus-visible {
+  color: #fff;
+  border-color: #25b4f9;
+  outline: none;
+}
+
+.teacher-announcements__empty {
+  height: 112px;
+  color: #9eb9d3;
+  text-align: center !important;
+}
+
+.teacher-announcements__footer {
+  padding: 12px 17px;
+  color: #8eabc8;
+  border-top: 1px solid #193e5e;
+  font-size: 11px;
+}
+
+.teacher-announcements__menu {
+  position: fixed;
+  z-index: 1200;
+  display: grid;
+  width: 168px;
+  padding: 5px;
+  background: #082743;
+  border: 1px solid #254762;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px #0008;
+}
+
+.teacher-announcements__menu button {
+  min-height: 36px;
+  padding: 8px 10px;
+  color: #e4edf8;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.teacher-announcements__menu button:hover,
+.teacher-announcements__menu button:focus-visible {
+  background: #10416a;
+  outline: none;
+}
+
+.teacher-announcements__menu .teacher-announcements__menu-danger {
+  color: #ffaaa1;
+}
+
+.teacher-announcements__backdrop {
+  position: fixed;
+  z-index: 1300;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 20px;
+  background: #020b14b8;
+}
+
+.teacher-announcements__dialog,
+.teacher-announcements__confirm-dialog {
+  width: min(100%, 560px);
+  max-height: min(90vh, 780px);
+  overflow-y: auto;
+  padding: 22px;
+  color: #f3f7ff;
+  background: #06213a;
+  border: 1px solid #245071;
+  border-radius: 12px;
+  box-shadow: 0 20px 55px #0008;
+}
+
+.teacher-announcements__confirm-dialog {
+  width: min(100%, 440px);
+}
+
+.teacher-announcements__dialog-heading {
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.teacher-announcements__dialog-heading h2,
+.teacher-announcements__confirm-dialog h2 {
+  margin: 0 0 5px;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.teacher-announcements__dialog-heading p,
+.teacher-announcements__confirm-dialog > p {
+  margin: 0;
+  color: #a9bfd7;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.teacher-announcements__confirm-dialog > p {
+  margin: 12px 0 18px;
+}
+
+.teacher-announcements__field {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 15px;
+}
+
+.teacher-announcements__field > span,
+.teacher-announcements__class-picker legend {
+  color: #c8d9eb;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.teacher-announcements__field input,
+.teacher-announcements__field textarea {
+  width: 100%;
+}
+
+.teacher-announcements__field textarea {
+  min-height: 124px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.teacher-announcements__class-picker {
+  min-width: 0;
+  margin: 0 0 15px;
+  padding: 11px 12px 12px;
+  border: 1px solid #1d5079;
+  border-radius: 8px;
+}
+
+.teacher-announcements__class-picker legend {
+  padding: 0 5px;
+}
+
+.teacher-announcements__class-picker > p {
+  margin: 4px 0;
+  color: #9eb9d3;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.teacher-announcements__class-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.teacher-announcements__class-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  color: #d6e5f4;
+  background: #092c4b;
+  border: 1px solid #19466a;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.teacher-announcements__class-options label:has(input:checked) {
+  border-color: #3189ec;
+  background: #0b3d6b;
+}
+
+.teacher-announcements__class-options input {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  accent-color: #1686f8;
+}
+
+.teacher-announcements__class-options label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.teacher-announcements__inline-notice,
+.teacher-announcements__inline-error {
+  margin: 10px 0;
+  padding: 9px 11px;
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.teacher-announcements__inline-notice {
+  color: #b9dfff;
+  background: #0b3152;
+  border: 1px solid #215b88;
+}
+
+.teacher-announcements__dialog-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 18px;
+}
+
+.teacher-announcements__sr-only,
+.teacher-announcements .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 900px) {
+  .teacher-announcements__toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .teacher-announcements__controls {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .teacher-announcements__search {
+    flex: 1;
+    width: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .teacher-announcements {
+    padding: 16px 14px 24px;
+  }
+
+  .teacher-announcements__header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .teacher-announcements__header > .teacher-announcements__primary {
+    width: 100%;
+  }
+
+  .teacher-announcements__title-row {
+    align-items: flex-start;
+  }
+
+  .teacher-announcements h1 {
+    font-size: 23px;
+  }
+
+  .teacher-announcements__title-row p {
+    font-size: 12px;
+  }
+
+  .teacher-announcements__controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .teacher-announcements__controls select {
+    width: 100%;
+    max-width: none;
+    min-height: 38px;
+  }
+
+  .teacher-announcements__dialog,
+  .teacher-announcements__confirm-dialog {
+    padding: 18px;
+  }
+
+  .teacher-announcements__class-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .teacher-announcements__dialog-actions > button {
+    flex: 1 1 auto;
+  }
+}

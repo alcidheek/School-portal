@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { changeEmail, changePassword, clearAccountSession, currentAccount, saveAccountSession, storedAdmin, strongPasswordError } from "../../services/accountSecurityService.ts";
 import "./AccountSecurity.css";
 import ProfilePictureSettings from "../../components/admin/ProfilePictureSettings.tsx";
+import AdminSignatureSettings from "../../components/admin/AdminSignatureSettings.tsx";
 
 function AccountSecurity() {
   const navigate = useNavigate();
@@ -79,6 +80,7 @@ function AccountSecurity() {
       {!ready && !loadError && <p role="status">Loading your account…</p>}
       <div className="security-forms">
         <ProfilePictureSettings />
+        <AdminSignatureSettings />
 
         <section className="security-card">
           <h2>Change Email</h2>

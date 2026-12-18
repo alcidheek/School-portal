@@ -4,10 +4,11 @@ import { Link } from "react-router-dom";
 
 import {
   BookOpen,
+  CalendarDays,
   CheckCircle2,
+  ClipboardList,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   Clock3,
   Eye,
   FileCheck2,
@@ -19,9 +20,12 @@ import {
 } from "lucide-react";
 
 import { getClasses } from "../../services/adminService.ts";
+import {
+  getTeacherActivePeriod,
+  type TeacherAcademicPeriod,
+} from "../../services/teacherAnnouncementService";
 
 import {
-  editableBatch,
   periodQuery,
   resultRequest,
   type Options,
@@ -34,13 +38,10 @@ import {
 import "./Results.css";
 
 const PAGE_SIZE = 6;
+const TEACHER_PAGE_SIZE = 10;
+const HISTORY_PAGE_SIZE = 5;
 
-type BatchStatus =
-  | "missing"
-  | "draft"
-  | "submitted"
-  | "approved"
-  | "rejected";
+type TeacherScoreInput = { ca: string; exam: string };
 
 function formatDate(value?: string | null): string {
   if (!value) return "—";
@@ -76,6 +77,22 @@ function formatStatus(status: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
+function formatTeacherBatchStatus(status: string): string {
+  if (status === "submitted") return "Submitted";
+  if (status === "rejected") return "Returned for Correction";
+  if (status === "approved") return "Approved";
+  return "Draft (Not Submitted)";
+}
+
+function previewGrade(total: number): string {
+  if (total >= 70) return "A";
+  if (total >= 60) return "B";
+  if (total >= 50) return "C";
+  if (total >= 45) return "D";
+  if (total >= 40) return "E";
+  return "F";
+}
+
 function getErrorMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
@@ -83,84 +100,67 @@ function getErrorMessage(error: unknown): string {
 }
 
 /* =========================================
-   EXISTING TEACHER SCORE FORM
+   TEACHER SCORE TABLE ROW
 ========================================= */
 
-function ScoreForm({
+function ScoreRow({
   student,
   score,
+  number,
+  admissionNumber,
+  values,
   disabled,
-  save,
+  onChange,
 }: {
   student: Reference;
   score?: Score;
+  number: number;
+  admissionNumber: string;
+  values: TeacherScoreInput;
   disabled: boolean;
-  save: (ca: number, exam: number) => Promise<void>;
+  onChange: (studentID: string, field: keyof TeacherScoreInput, value: string) => void;
 }) {
-  const [ca, setCA] = useState(
-    score ? String(score.ca_score) : ""
-  );
-
-  const [exam, setExam] = useState(
-    score ? String(score.exam_score) : ""
-  );
+  const ca = values.ca;
+  const exam = values.exam;
+  const validInputs = ca !== "" && exam !== "" &&
+    Number.isFinite(Number(ca)) && Number.isFinite(Number(exam)) &&
+    Number(ca) >= 0 && Number(ca) <= 40 && Number(exam) >= 0 && Number(exam) <= 60;
+  const previewTotal = validInputs
+    ? Math.round((Number(ca) + Number(exam)) * 100) / 100
+    : null;
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save(Number(ca), Number(exam));
-      }}
-    >
-      <fieldset
-        disabled={disabled}
-        className="result-filters"
-      >
-        <span>{student.name}</span>
-
-        <label>
-          CA (0–40)
-          <input
-            aria-label={`CA for ${student.name}`}
-            type="number"
-            min="0"
-            max="40"
-            step="0.01"
-            required
-            value={ca}
-            onChange={(event) =>
-              setCA(event.target.value)
-            }
-          />
-        </label>
-
-        <label>
-          Exam (0–60)
-          <input
-            aria-label={`Exam for ${student.name}`}
-            type="number"
-            min="0"
-            max="60"
-            step="0.01"
-            required
-            value={exam}
-            onChange={(event) =>
-              setExam(event.target.value)
-            }
-          />
-        </label>
-
-        <span>
-          {score
-            ? `${score.total_score} · ${score.grade} · ${score.remark}`
-            : "No draft saved"}
-        </span>
-
-        <button type="submit">
-          {score ? "Save correction" : "Save draft"}
-        </button>
-      </fieldset>
-    </form>
+    <tr>
+      <td>{number}</td>
+      <td>{admissionNumber || "—"}</td>
+      <td>{student.name}</td>
+      <td>
+        <input
+          aria-label={`CA for ${student.name}`}
+          type="number"
+          min="0"
+          max="40"
+          step="0.01"
+          disabled={disabled}
+          value={ca}
+          onChange={(event) => onChange(student.id, "ca", event.target.value)}
+        />
+      </td>
+      <td>
+        <input
+          aria-label={`Exam for ${student.name}`}
+          type="number"
+          min="0"
+          max="60"
+          step="0.01"
+          disabled={disabled}
+          value={exam}
+          onChange={(event) => onChange(student.id, "exam", event.target.value)}
+        />
+      </td>
+      <td>{previewTotal ?? score?.total_score ?? "—"}</td>
+      <td>{previewTotal === null ? score?.grade ?? "—" : previewGrade(previewTotal)}</td>
+    </tr>
   );
 }
 
@@ -187,6 +187,10 @@ function ResultWorkflow({
   const [classID, setClassID] = useState("");
   const [subjectID, setSubjectID] = useState("");
   const [termID, setTermID] = useState("");
+  const [activePeriod, setActivePeriod] = useState<TeacherAcademicPeriod | null>(null);
+  const [periodError, setPeriodError] = useState("");
+  const [scoreInputs, setScoreInputs] = useState<Record<string, TeacherScoreInput>>({});
+  const [teacherPage, setTeacherPage] = useState(1);
 
   const [review, setReview] = useState<Review | null>(null);
 
@@ -207,6 +211,7 @@ function ResultWorkflow({
     useState("");
 
   const [currentPage, setCurrentPage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
 
   const pending = useRef(false);
 
@@ -221,7 +226,7 @@ function ResultWorkflow({
       setLoadingOptions(true);
 
       try {
-        const [resultOptions, classRecords] =
+        const [resultOptions, classRecords, teacherPeriod] =
           await Promise.all([
             resultRequest<Options>(
               `${role}/result-options`
@@ -229,12 +234,19 @@ function ResultWorkflow({
             teacher
               ? Promise.resolve([])
               : getClasses(),
+            teacher ? getTeacherActivePeriod() : Promise.resolve(null),
           ]);
 
         if (!active) return;
 
         setOptions(resultOptions);
         setClasses(classRecords);
+        if (teacher) {
+          setActivePeriod(teacherPeriod);
+          setSessionID(teacherPeriod?.academic_session_id ?? "");
+          setTermID(teacherPeriod?.term_id ?? "");
+          setPeriodError(teacherPeriod ? "" : "There is no active academic session and term.");
+        }
       } catch (requestError) {
         if (active) {
           setError(getErrorMessage(requestError));
@@ -259,16 +271,24 @@ function ResultWorkflow({
 
   const period: Period = {
     class_id: classID,
-    academic_session_id: sessionID,
-    term_id: termID,
+    academic_session_id: teacher ? activePeriod?.academic_session_id ?? "" : sessionID,
+    term_id: teacher ? activePeriod?.term_id ?? "" : termID,
     ...(teacher ? { subject_id: subjectID } : {}),
   };
 
   const assignments = options.assignments.filter(
     (assignment) =>
-      assignment.academic_session_id === sessionID &&
-      assignment.term_id === termID
+      assignment.academic_session_id === (teacher ? activePeriod?.academic_session_id : sessionID) &&
+      assignment.term_id === (teacher ? activePeriod?.term_id : termID)
   );
+
+  const teacherClasses = Array.from(
+    new Map(assignments.map((assignment) => [assignment.class_id, {
+      id: assignment.class_id,
+      name: assignment.class_name,
+    }])).values()
+  );
+  const teacherSubjects = assignments.filter((assignment) => assignment.class_id === classID);
 
   const availableTerms = options.terms.filter(
     (term) =>
@@ -287,8 +307,6 @@ function ResultWorkflow({
     (term) => term.id === termID
   );
 
-  const editable = editableBatch(review);
-
   /* =========================================
      RESET AND RELOAD
   ========================================= */
@@ -303,6 +321,9 @@ function ResultWorkflow({
     setSubjectFilter("all");
     setSelectedBatchSubjectID("");
     setCurrentPage(1);
+    setHistoryPage(1);
+    setTeacherPage(1);
+    setScoreInputs({});
   }
 
   async function load() {
@@ -311,6 +332,23 @@ function ResultWorkflow({
     );
 
     setReview(response);
+
+    if (teacher) {
+      setScoreInputs((previous) => {
+        const next = { ...previous };
+        for (const student of response.students) {
+          if (next[student.id]) continue;
+          const score = response.results.find(
+            (item) => item.student.id === student.id && item.subject.id === subjectID
+          );
+          next[student.id] = {
+            ca: score ? String(score.ca_score) : "",
+            exam: score ? String(score.exam_score) : "",
+          };
+        }
+        return next;
+      });
+    }
 
     if (!teacher) {
       setSelectedBatchSubjectID((previousSubjectID) => {
@@ -352,26 +390,92 @@ function ResultWorkflow({
      TEACHER SCORE OPERATIONS
   ========================================= */
 
-  async function save(
-    student: Reference,
-    score: Score | undefined,
-    ca: number,
-    exam: number
-  ) {
-    await run(async () => {
-      await resultRequest(
-        `teacher/results${score ? `/${score.id}` : ""}`,
-        score ? "PATCH" : "POST",
-        {
-          ...period,
-          student_id: student.id,
-          ca_score: ca,
-          exam_score: exam,
-        }
-      );
+  function setTeacherScore(studentID: string, field: keyof TeacherScoreInput, value: string) {
+    setScoreInputs((previous) => ({
+      ...previous,
+      [studentID]: { ...(previous[studentID] ?? { ca: "", exam: "" }), [field]: value },
+    }));
+  }
 
-      await load();
+  function validatedTeacherScores(requireAll: boolean) {
+    if (!review || review.students.length === 0) throw new Error("No enrolled students are available.");
+    const entries: { studentID: string; ca: number; exam: number }[] = [];
+    for (const student of review.students) {
+      const input = scoreInputs[student.id] ?? { ca: "", exam: "" };
+      if (!input.ca.trim() && !input.exam.trim()) {
+        if (requireAll) throw new Error(`Enter both scores for ${student.name} before submitting.`);
+        continue;
+      }
+      if (!input.ca.trim() || !input.exam.trim()) throw new Error(`Enter both scores for ${student.name}.`);
+      const ca = Number(input.ca);
+      const exam = Number(input.exam);
+      if (!Number.isFinite(ca) || ca < 0 || ca > 40 || !Number.isFinite(exam) || exam < 0 || exam > 60) {
+        throw new Error(`Scores for ${student.name} must be CA 0–40 and Exam 0–60.`);
+      }
+      if (!/^\d+(\.\d{1,2})?$/.test(input.ca) || !/^\d+(\.\d{1,2})?$/.test(input.exam)) {
+        throw new Error(`Scores for ${student.name} can have at most two decimal places.`);
+      }
+      entries.push({ studentID: student.id, ca, exam });
+    }
+    if (!entries.length) throw new Error("Enter at least one complete student score before saving.");
+    return entries;
+  }
+
+  async function persistTeacherScores(
+    entries: { studentID: string; ca: number; exam: number }[],
+    latestReview: Review
+  ) {
+    for (const entry of entries) {
+      const existing = latestReview.results.find(
+        (score) => score.student.id === entry.studentID && score.subject.id === subjectID
+      );
+      await resultRequest(
+        `teacher/results${existing ? `/${existing.id}` : ""}`,
+        existing ? "PATCH" : "POST",
+        { ...period, student_id: entry.studentID, ca_score: entry.ca, exam_score: entry.exam }
+      );
+    }
+  }
+
+  async function saveDraft() {
+    let entries: { studentID: string; ca: number; exam: number }[];
+    try { entries = validatedTeacherScores(false); }
+    catch (validationError) { setError(getErrorMessage(validationError)); return; }
+    await run(async () => {
+      try {
+        const latestReview = await resultRequest<Review>(
+          `teacher/result-batches?${periodQuery(period)}`
+        );
+        await persistTeacherScores(entries, latestReview);
+        await load();
+      } catch (saveError) {
+        try { await load(); } catch { /* Keep entered values for a safe retry. */ }
+        throw new Error(`Some scores may have been saved, but draft saving did not complete. ${getErrorMessage(saveError)}`, { cause: saveError });
+      }
     }, "Draft saved.");
+  }
+
+  async function submitTeacherResults() {
+    let entries: { studentID: string; ca: number; exam: number }[];
+    try { entries = validatedTeacherScores(true); }
+    catch (validationError) { setError(getErrorMessage(validationError)); return; }
+    if (!window.confirm("Submit the completed subject results for Class Teacher review? You can no longer edit them unless they are returned for correction.")) return;
+    await run(async () => {
+      try {
+        const latestReview = await resultRequest<Review>(
+          `teacher/result-batches?${periodQuery(period)}`
+        );
+        await persistTeacherScores(entries, latestReview);
+        const submitted = await resultRequest<{ status: string }>(
+          "teacher/result-batches/submit", "POST", { ...period, subject_id: subjectID }
+        );
+        if (submitted.status !== "submitted") throw new Error("The server did not confirm submission.");
+        await load();
+      } catch (submitError) {
+        try { await load(); } catch { /* Keep entered values for correction or retry. */ }
+        throw new Error(`Scores may have been saved, but submission was not confirmed. ${getErrorMessage(submitError)}`, { cause: submitError });
+      }
+    }, "Results submitted for Class Teacher review.");
   }
 
   /* =========================================
@@ -379,7 +483,7 @@ function ResultWorkflow({
   ========================================= */
 
   async function transition(
-    action: "submit" | "approve" | "reject",
+    action: "approve" | "reject",
     subject = subjectID
   ) {
     if (
@@ -392,9 +496,7 @@ function ResultWorkflow({
 
     await run(async () => {
       await resultRequest(
-        `${
-          action === "submit" ? "teacher" : "admin"
-        }/result-batches/${action}`,
+        `admin/result-batches/${action}`,
         "POST",
         {
           ...period,
@@ -407,11 +509,9 @@ function ResultWorkflow({
 
       await load();
     },
-    action === "submit"
-      ? "Full batch submitted for review."
-      : action === "approve"
-        ? "Subject batch approved successfully."
-        : "Subject batch rejected successfully."
+    action === "approve"
+      ? "Subject batch approved successfully."
+      : "Subject batch rejected successfully."
     );
   }
 
@@ -447,13 +547,7 @@ function ResultWorkflow({
     (batch) => batch.status === "rejected"
   ).length;
 
-  const canPublish =
-    !!review &&
-    !review.publication &&
-    allBatches.length > 0 &&
-    allBatches.every(
-      (batch) => batch.status === "approved"
-    );
+  const canPublish = !!review && !review.publication;
 
   /* =========================================
      ADMIN SEARCH AND FILTERS
@@ -516,6 +610,16 @@ function ResultWorkflow({
       event.subject_id === selectedBatchSubjectID
   ) ?? [];
 
+  const historyPages = Math.max(
+    1,
+    Math.ceil(selectedBatchHistory.length / HISTORY_PAGE_SIZE),
+  );
+  const safeHistoryPage = Math.min(historyPage, historyPages);
+  const visibleHistory = selectedBatchHistory.slice(
+    (safeHistoryPage - 1) * HISTORY_PAGE_SIZE,
+    safeHistoryPage * HISTORY_PAGE_SIZE,
+  );
+
   const studentsWithScores = selectedBatch
     ? review?.students.filter((student) =>
         selectedBatchScores.some(
@@ -532,251 +636,34 @@ function ResultWorkflow({
   ========================================= */
 
   if (teacher) {
+    const currentBatch = review?.batches.find((batch) => batch.subject_id === subjectID);
+    const batchStatus = currentBatch?.status ?? "missing";
+    const canEdit = !!review && !review.publication && ["missing", "draft", "rejected"].includes(batchStatus);
+    const pageCount = Math.max(1, Math.ceil((review?.students.length ?? 0) / TEACHER_PAGE_SIZE));
+    const page = Math.min(teacherPage, pageCount);
+    const pageStudents = review?.students.slice((page - 1) * TEACHER_PAGE_SIZE, page * TEACHER_PAGE_SIZE) ?? [];
     return (
-      <main className="result-workspace">
-        <h1>Subject Results</h1>
-
-        <p>
-          Save a score for every enrolled student, then
-          submit the full subject batch. Submitted scores
-          remain locked until an administrator rejects the
-          batch.
-        </p>
-
-        <Link to="/teacher/dashboard">
-          Teacher dashboard
-        </Link>
-
-        {error && <p role="alert">{error}</p>}
-        {message && <p role="status">{message}</p>}
-
-        <fieldset
-          disabled={busy}
-          className="result-card result-filters"
-        >
-          <label>
-            Academic session
-            <select
-              value={sessionID}
-              onChange={(event) => {
-                setSessionID(event.target.value);
-                setClassID("");
-                setSubjectID("");
-                setTermID("");
-                reset();
-              }}
-            >
-              <option value="">Select session</option>
-
-              {options.sessions.map((session) => (
-                <option
-                  key={session.id}
-                  value={session.id}
-                >
-                  {session.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Assigned class and subject
-            <select
-              value={
-                classID && subjectID
-                  ? `${classID}/${subjectID}`
-                  : ""
-              }
-              onChange={(event) => {
-                const [selectedClass, selectedSubject] =
-                  event.target.value.split("/");
-
-                setClassID(selectedClass ?? "");
-                setSubjectID(selectedSubject ?? "");
-                reset();
-              }}
-            >
-              <option value="">Select assignment</option>
-
-              {assignments.map((assignment) => (
-                <option
-                  key={`${assignment.class_id}/${assignment.subject_id}`}
-                  value={`${assignment.class_id}/${assignment.subject_id}`}
-                >
-                  {assignment.class_name} ·{" "}
-                  {assignment.subject_name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Term
-            <select
-              value={termID}
-              onChange={(event) => {
-                setTermID(event.target.value);
-                setClassID("");
-                setSubjectID("");
-                reset();
-              }}
-            >
-              <option value="">Select term</option>
-
-              {availableTerms.map((term) => (
-                <option key={term.id} value={term.id}>
-                  {term.name.replaceAll("_", " ")}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <button
-            type="button"
-            disabled={
-              !classID ||
-              !sessionID ||
-              !termID ||
-              !subjectID
-            }
-            onClick={() => void run(load)}
-          >
-            Load results
-          </button>
+      <main className="teacher-results">
+        <header className="teacher-results__header"><div className="teacher-results__heading"><span className="teacher-results__icon"><BookOpen size={21} /></span><div><h1>Subject Results</h1><p>Enter and manage students' scores for your assigned subject. Save as draft and submit when complete.</p></div></div></header>
+        <section className="teacher-results__period" aria-label="Active academic period"><div><CalendarDays size={20} /><span>Academic Session<strong>{activePeriod?.academic_session_name ?? "—"}</strong></span></div><div><Layers size={20} /><span>Term<strong>{activePeriod?.term_name?.replaceAll("_", " ") ?? "—"}</strong></span></div></section>
+        {periodError && <p className="teacher-results__error" role="alert">{periodError}</p>}{error && <p className="teacher-results__error" role="alert">{error}</p>}{message && <p className="teacher-results__message" role="status">{message}</p>}
+        <fieldset disabled={busy || loadingOptions || !activePeriod} className="teacher-results__filters">
+          <label>Assigned Class<select value={classID} onChange={(event) => { setClassID(event.target.value); setSubjectID(""); reset(); }}><option value="">Select class</option>{teacherClasses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <label>Subject<select value={subjectID} disabled={!classID} onChange={(event) => { setSubjectID(event.target.value); reset(); }}><option value="">Select subject</option>{teacherSubjects.map((item) => <option key={item.subject_id} value={item.subject_id}>{item.subject_name}</option>)}</select></label>
+          <button type="button" disabled={!classID || !subjectID || !activePeriod} onClick={() => void run(load)}><Search size={16} /> Load Results</button>
         </fieldset>
-
-        {review && (
-          <>
-            {review.publication && (
-              <p role="status">
-                Published{" "}
-                {formatDateTime(
-                  review.publication.published_at
-                )}. This class-term is locked.
-              </p>
-            )}
-
-            {review.batches.length === 0 && (
-              <p role="alert">
-                No subject offering configuration is
-                available.
-              </p>
-            )}
-
-            {review.batches.map((batch) => (
-              <section
-                className="result-card"
-                key={batch.subject_id}
-              >
-                <h2>
-                  {batch.subject_name}{" "}
-                  <span className="result-status">
-                    {batch.status}
-                  </span>
-                </h2>
-
-                {batch.submitted_at && (
-                  <p>
-                    Submitted{" "}
-                    {formatDateTime(batch.submitted_at)}
-                  </p>
-                )}
-
-                {batch.reviewed_at && (
-                  <p>
-                    Reviewed{" "}
-                    {formatDateTime(batch.reviewed_at)}
-                  </p>
-                )}
-
-                {batch.rejection_reason && (
-                  <p role="alert">
-                    Rejection: {batch.rejection_reason}
-                  </p>
-                )}
-              </section>
-            ))}
-
-            {review.batches.length > 0 && (
-              <section className="result-card">
-                <h2>Enrolled Student Scores</h2>
-
-                {review.students.length === 0 && (
-                  <p>No enrolled students.</p>
-                )}
-
-                {review.students.map((student) => {
-                  const score = review.results.find(
-                    (result) =>
-                      result.student.id === student.id
-                  );
-
-                  return (
-                    <ScoreForm
-                      key={`${student.id}/${score?.ca_score}/${score?.exam_score}`}
-                      student={student}
-                      score={score}
-                      disabled={busy || !editable}
-                      save={(ca, exam) =>
-                        save(student, score, ca, exam)
-                      }
-                    />
-                  );
-                })}
-
-                <button
-                  type="button"
-                  disabled={
-                    busy ||
-                    !editable ||
-                    !review.students.length ||
-                    review.students.some(
-                      (student) =>
-                        !review.results.some(
-                          (score) =>
-                            score.student.id === student.id
-                        )
-                    )
-                  }
-                  onClick={() => void transition("submit")}
-                >
-                  {review.batches[0]?.status === "rejected"
-                    ? "Resubmit full batch"
-                    : "Submit full batch"}
-                </button>
-              </section>
-            )}
-
-            <section className="result-card">
-              <h2>Batch History</h2>
-
-              <ul>
-                {review.events.map((event, index) => (
-                  <li key={index}>
-                    {review.batches.find(
-                      (batch) =>
-                        batch.subject_id ===
-                        event.subject_id
-                    )?.subject_name ?? "Subject"}
-                    {" · "}
-                    {event.action}
-                    {" · "}
-                    {formatDateTime(event.occurred_at)}
-                    {" · actor "}
-                    {event.actor_id}
-                    {event.reason
-                      ? ` · ${event.reason}`
-                      : ""}
-                  </li>
-                ))}
-              </ul>
-
-              {review.events.length === 0 && (
-                <p>No submissions or reviews yet.</p>
-              )}
-            </section>
-          </>
-        )}
+        {loadingOptions && <p role="status">Loading assigned classes and active term...</p>}{!loadingOptions && activePeriod && !teacherClasses.length && <p role="status">No class and subject assignments are available for the active term.</p>}
+        {review && currentBatch && <section className="teacher-results__scores">
+          {review.publication && <p role="status">Published {formatDateTime(review.publication.published_at)}. This class-term is locked.</p>}
+          <div className="teacher-results__section-heading"><h2>Students' Results</h2><span className={`teacher-results__status teacher-results__status--${batchStatus}`}>{formatTeacherBatchStatus(batchStatus)}</span></div>
+          {currentBatch.rejection_reason && <p role="alert">Correction requested: {currentBatch.rejection_reason}</p>}
+          {review.students.length ? <div className="teacher-results__table-wrap"><table className="teacher-results__table"><thead><tr><th>S/N</th><th>Admission No.</th><th>Student Name</th><th>CA (40)</th><th>Exam (60)</th><th>Total (100)</th><th>Grade</th></tr></thead><tbody>
+            {pageStudents.map((student,index)=>{const score=review.results.find((item)=>item.student.id===student.id&&item.subject.id===subjectID);return <ScoreRow key={student.id} student={student} score={score} number={(page-1)*TEACHER_PAGE_SIZE+index+1} admissionNumber={student.admission_number} values={scoreInputs[student.id]??{ca:"",exam:""}} disabled={busy||!canEdit} onChange={setTeacherScore}/>;})}
+          </tbody></table></div> : <p>No enrolled students.</p>}
+          {review.students.length>0&&<div className="teacher-results__pagination"><span>Showing {(page-1)*TEACHER_PAGE_SIZE+1}-{Math.min(page*TEACHER_PAGE_SIZE,review.students.length)} of {review.students.length} students</span><div><button aria-label="Previous page" disabled={page===1} onClick={()=>setTeacherPage(page-1)}><ChevronLeft size={16}/></button>{Array.from({length:pageCount},(_,i)=>i+1).map((n)=><button key={n} aria-current={n===page?"page":undefined} className={n===page?"is-active":""} onClick={()=>setTeacherPage(n)}>{n}</button>)}<button aria-label="Next page" disabled={page===pageCount} onClick={()=>setTeacherPage(page+1)}><ChevronRight size={16}/></button></div></div>}
+          <div className="teacher-results__actions"><button disabled={busy||!canEdit||!review.students.length} onClick={()=>void saveDraft()}><FileCheck2 size={16}/> Save Draft</button><button disabled={busy||!canEdit||!review.students.length} onClick={()=>void submitTeacherResults()}><Send size={16}/> {batchStatus==="rejected"?"Resubmit Results":"Submit Results"}</button></div>
+        </section>}
+        {review&&!currentBatch&&<p role="alert">No subject offering is configured for the selected class and subject.</p>}
       </main>
     );
   }
@@ -1044,8 +931,8 @@ function ResultWorkflow({
               onClick={() => void publishResults()}
               title={
                 canPublish
-                  ? "Publish the complete class-term"
-                  : "Every offered subject must be approved before publication"
+                  ? "Publish the latest administrator-approved class result"
+                  : "This class-term has already been published"
               }
             >
               <Send size={17} />
@@ -1068,6 +955,7 @@ function ResultWorkflow({
           <div className="result-admin-content-grid">
             {/* LEFT: OVERSIGHT TABLE */}
 
+            <div>
             <section className="result-admin-panel result-admin-oversight">
               <div className="result-admin-panel-heading">
                 <div>
@@ -1218,6 +1106,7 @@ function ResultWorkflow({
                                   setSelectedBatchSubjectID(
                                     batch.subject_id
                                   );
+                                  setHistoryPage(1);
                                   setError("");
                                 }}
                               >
@@ -1281,6 +1170,52 @@ function ResultWorkflow({
                 </div>
               </div>
             </section>
+
+            {selectedBatch && (
+              <section className="result-admin-panel result-admin-history">
+                <h3>Batch History — {selectedBatch.subject_name}</h3>
+                {selectedBatchHistory.length === 0 ? (
+                  <p>No submission or review events yet.</p>
+                ) : (
+                  <>
+                    <ul>
+                      {visibleHistory.map((event, index) => (
+                        <li key={(safeHistoryPage - 1) * HISTORY_PAGE_SIZE + index}>
+                          <strong>{event.action}</strong>
+                          <span>{formatDateTime(event.occurred_at)}</span>
+                          <small>Actor: {event.actor_id}</small>
+                          {event.reason && <p>{event.reason}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="result-admin-pagination">
+                      <span>
+                        Showing {(safeHistoryPage - 1) * HISTORY_PAGE_SIZE + 1}
+                        {" – "}
+                        {Math.min(safeHistoryPage * HISTORY_PAGE_SIZE, selectedBatchHistory.length)}
+                        {" of "}{selectedBatchHistory.length}
+                      </span>
+                      {historyPages > 1 && (
+                        <div>
+                          <button type="button" disabled={safeHistoryPage === 1}
+                            onClick={() => setHistoryPage(safeHistoryPage - 1)}
+                            aria-label="Previous history page">
+                            <ChevronLeft size={16} />
+                          </button>
+                          <span>Page {safeHistoryPage} of {historyPages}</span>
+                          <button type="button" disabled={safeHistoryPage === historyPages}
+                            onClick={() => setHistoryPage(safeHistoryPage + 1)}
+                            aria-label="Next history page">
+                            <ChevronRight size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+            </div>
 
             {/* RIGHT: SUBMISSION PREVIEW */}
 
@@ -1517,43 +1452,6 @@ function ResultWorkflow({
                     </p>
                   )}
 
-                  {/* SELECTED BATCH HISTORY */}
-
-                  <div className="result-admin-history">
-                    <h3>Batch History</h3>
-
-                    {selectedBatchHistory.length === 0 ? (
-                      <p>
-                        No submission or review events yet.
-                      </p>
-                    ) : (
-                      <ul>
-                        {selectedBatchHistory.map(
-                          (event, index) => (
-                            <li key={index}>
-                              <strong>
-                                {event.action}
-                              </strong>
-
-                              <span>
-                                {formatDateTime(
-                                  event.occurred_at
-                                )}
-                              </span>
-
-                              <small>
-                                Actor: {event.actor_id}
-                              </small>
-
-                              {event.reason && (
-                                <p>{event.reason}</p>
-                              )}
-                            </li>
-                          )
-                        )}
-                      </ul>
-                    )}
-                  </div>
                 </>
               )}
             </section>

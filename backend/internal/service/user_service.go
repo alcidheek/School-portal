@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/alcidheek/school-portal/internal/auth"
 
 	"github.com/alcidheek/school-portal/internal/model"
 	"github.com/alcidheek/school-portal/internal/repository"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -39,6 +41,7 @@ func NewUserService(userRepo *repository.UserRepository, jwtSecret string, sende
 }
 
 type RegisterUserRequest struct {
+	model.StudentProfile
 	FullName      string
 	Email         string
 	Phone         string
@@ -94,7 +97,12 @@ func (s *UserService) registerUser(ctx context.Context, actor uuid.UUID, req Reg
 		}
 		user.GuardianName = &name
 		user.GuardianPhone = &phone
-	} else if req.GuardianName != "" || req.GuardianPhone != "" {
+		req.StudentProfile, err = validateStudentProfile(req.StudentProfile, true, time.Now())
+		if err != nil {
+			return nil, err
+		}
+	} else if req.GuardianName != "" || req.GuardianPhone != "" ||
+		req.StudentProfile != (model.StudentProfile{}) {
 		return nil, fmt.Errorf("%w: guardian details are only allowed for students", ErrInvalidInput)
 	}
 	tx, err := s.beginAccountTx(ctx)
@@ -134,6 +142,11 @@ func (s *UserService) registerUser(ctx context.Context, actor uuid.UUID, req Reg
 	}
 	if err = s.userRepo.CreateUserTx(ctx, user, tx); err != nil {
 		return nil, err
+	}
+	if role == model.RoleStudent {
+		if err = s.userRepo.UpsertStudentProfileTx(ctx, tx, user.ID, req.StudentProfile); err != nil {
+			return nil, err
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
@@ -281,6 +294,36 @@ func (s *UserService) UpdateUserAsAdmin(ctx context.Context, actor, id uuid.UUID
 	}
 	return s.updateUser(ctx, actor, id, req)
 }
+
+func (s *UserService) DeleteUserAsAdmin(ctx context.Context, actor, id uuid.UUID) error {
+	if actor == uuid.Nil {
+		return ErrForbiddenAccount
+	}
+	tx, err := s.beginAccountTx(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = s.verifyAdminTx(ctx, tx, actor); err != nil {
+		return err
+	}
+	target, err := s.userRepo.GetUserByIDTx(ctx, id, tx)
+	if err != nil {
+		return err
+	}
+	if target.Role == model.RoleAdmin {
+		return ErrForbiddenAccount
+	}
+	if err = s.userRepo.DeleteUserTx(ctx, id, tx); err != nil {
+		var pgErr *pq.Error
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return fmt.Errorf("%w: user cannot be deleted because school records reference this account", ErrConflict)
+		}
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *UserService) updateUser(ctx context.Context, actor, id uuid.UUID, req model.UpdateUserRequest) error {
 	var err error
 	for _, field := range []**string{&req.FullName, &req.GuardianName} {
@@ -322,8 +365,15 @@ func (s *UserService) updateUser(ctx context.Context, actor, id uuid.UUID, req m
 	if err != nil {
 		return err
 	}
-	if user.Role != model.RoleStudent && (req.GuardianName != nil || req.GuardianPhone != nil) {
+	if user.Role != model.RoleStudent && (req.GuardianName != nil ||
+		req.GuardianPhone != nil || req.StudentProfile != (model.StudentProfile{})) {
 		return fmt.Errorf("%w: guardian details are only allowed for students", ErrInvalidInput)
+	}
+	if user.Role == model.RoleStudent {
+		req.StudentProfile, err = validateStudentProfile(req.StudentProfile, false, time.Now())
+		if err != nil {
+			return err
+		}
 	}
 	if req.Email != nil {
 		if actor == id && *req.Email != strings.ToLower(strings.TrimSpace(user.Email)) {
@@ -350,6 +400,11 @@ func (s *UserService) updateUser(ctx context.Context, actor, id uuid.UUID, req m
 	}
 	if err = s.userRepo.UpdateUserTx(ctx, id, req, tx); err != nil {
 		return err
+	}
+	if user.Role == model.RoleStudent {
+		if err = s.userRepo.UpsertStudentProfileTx(ctx, tx, id, req.StudentProfile); err != nil {
+			return err
+		}
 	}
 	if req.Email != nil {
 		if err = s.userRepo.InvalidateResetCodesTx(ctx, tx, id); err != nil {

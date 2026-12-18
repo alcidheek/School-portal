@@ -2,6 +2,7 @@ import { authenticatedFetch } from './authSession.ts';
 import { readApiResponse } from './apiResponse.ts';
 
 export type Reference = { id: string; name: string };
+export type ReviewStudent = Reference & { admission_number: string };
 export type Period = { class_id: string; academic_session_id: string; term_id: string; subject_id?: string };
 export type Options = {
   sessions: Reference[];
@@ -12,7 +13,7 @@ export type Score = { id: string; student: Reference; subject: Reference; ca_sco
 export type Review = {
   batches: (Period & { subject_id: string; subject_name: string; status: string; rejection_reason: string | null; submitted_at: string | null; reviewed_at: string | null })[];
   results: Score[];
-  students: Reference[];
+  students: ReviewStudent[];
   events: { subject_id: string; action: string; actor_id: string; reason: string | null; occurred_at: string }[];
   publication: { published_at: string; published_by: string } | null;
 };

@@ -41,6 +41,8 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		status, message = http.StatusForbidden, service.ErrInactiveAccount.Error()
 	case errors.Is(err, service.ErrInvalidInput), errors.Is(err, service.ErrInvalidAcademicInput), errors.Is(err, service.ErrInvalidAttendance):
 		status, message = http.StatusBadRequest, err.Error()
+	case errors.Is(err, repository.ErrAttendancePolicy):
+		status, message = http.StatusBadRequest, err.Error()
 	case errors.Is(err, service.ErrResetEmail):
 		status, message = http.StatusBadRequest, service.ErrResetEmail.Error()
 	case errors.Is(err, service.ErrResetCodeFormat):

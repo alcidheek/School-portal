@@ -56,6 +56,76 @@ func SetupRoutesWithMedia(
 	jwtSecret string,
 	configuredLimiters ...*AuthenticationRateLimiters,
 ) http.Handler {
+	return SetupRoutesWithTimetable(userHandler, academicSessionHandler, classHandler,
+		subjectHandler, studentEnrollmentHandler, teacherAssignmentHandler,
+		resultHandler, attendanceHandler, schoolProfileHandler, mediaHandler, nil,
+		jwtSecret, configuredLimiters...)
+}
+
+// SetupRoutesWithTimetable adds timetable endpoints while preserving the existing
+// SetupRoutes and SetupRoutesWithMedia signatures for current callers.
+func SetupRoutesWithTimetable(
+	userHandler *handler.UserHandler,
+	academicSessionHandler *handler.AcademicSessionHandler,
+	classHandler *handler.ClassHandler,
+	subjectHandler *handler.SubjectHandler,
+	studentEnrollmentHandler *handler.StudentEnrollmentHandler,
+	teacherAssignmentHandler *handler.TeacherAssignmentHandler,
+	resultHandler *handler.ResultHandler,
+	attendanceHandler *handler.AttendanceHandler,
+	schoolProfileHandler *handler.SchoolProfileHandler,
+	mediaHandler *handler.MediaHandler,
+	timetableHandler *handler.TimetableHandler,
+	jwtSecret string,
+	configuredLimiters ...*AuthenticationRateLimiters,
+) http.Handler {
+	return SetupRoutesWithNotifications(userHandler, academicSessionHandler, classHandler, subjectHandler, studentEnrollmentHandler, teacherAssignmentHandler, resultHandler, attendanceHandler, schoolProfileHandler, mediaHandler, timetableHandler, nil, jwtSecret, configuredLimiters...)
+}
+
+// SetupRoutesWithNotifications preserves all existing route setup signatures.
+func SetupRoutesWithNotifications(
+	userHandler *handler.UserHandler,
+	academicSessionHandler *handler.AcademicSessionHandler,
+	classHandler *handler.ClassHandler,
+	subjectHandler *handler.SubjectHandler,
+	studentEnrollmentHandler *handler.StudentEnrollmentHandler,
+	teacherAssignmentHandler *handler.TeacherAssignmentHandler,
+	resultHandler *handler.ResultHandler,
+	attendanceHandler *handler.AttendanceHandler,
+	schoolProfileHandler *handler.SchoolProfileHandler,
+	mediaHandler *handler.MediaHandler,
+	timetableHandler *handler.TimetableHandler,
+	notificationHandler *handler.NotificationHandler,
+	jwtSecret string,
+	configuredLimiters ...*AuthenticationRateLimiters,
+) http.Handler {
+	return SetupRoutesWithAnnouncements(
+		userHandler, academicSessionHandler, classHandler, subjectHandler,
+		studentEnrollmentHandler, teacherAssignmentHandler, resultHandler,
+		attendanceHandler, schoolProfileHandler, mediaHandler, timetableHandler,
+		notificationHandler, nil, jwtSecret, configuredLimiters...,
+	)
+}
+
+// SetupRoutesWithAnnouncements adds announcement routes while preserving all
+// existing route setup signatures.
+func SetupRoutesWithAnnouncements(
+	userHandler *handler.UserHandler,
+	academicSessionHandler *handler.AcademicSessionHandler,
+	classHandler *handler.ClassHandler,
+	subjectHandler *handler.SubjectHandler,
+	studentEnrollmentHandler *handler.StudentEnrollmentHandler,
+	teacherAssignmentHandler *handler.TeacherAssignmentHandler,
+	resultHandler *handler.ResultHandler,
+	attendanceHandler *handler.AttendanceHandler,
+	schoolProfileHandler *handler.SchoolProfileHandler,
+	mediaHandler *handler.MediaHandler,
+	timetableHandler *handler.TimetableHandler,
+	notificationHandler *handler.NotificationHandler,
+	announcementHandler *handler.AnnouncementHandler,
+	jwtSecret string,
+	configuredLimiters ...*AuthenticationRateLimiters,
+) http.Handler {
 
 	mux := http.NewServeMux()
 
@@ -74,6 +144,70 @@ func SetupRoutesWithMedia(
 	authenticate := func(next http.Handler) http.Handler {
 		return middleware.AuthMiddleware(jwtSecret)(userHandler.RequireActiveAccount(next))
 	}
+	if timetableHandler != nil {
+		for _, route := range []struct {
+			pattern string
+			role    model.Role
+			handle  http.HandlerFunc
+		}{
+			{"POST /api/v1/admin/timetable", model.RoleAdmin, timetableHandler.Create},
+			{"GET /api/v1/admin/timetable", model.RoleAdmin, timetableHandler.List},
+			{"GET /api/v1/admin/timetable/{id}", model.RoleAdmin, timetableHandler.GetByID},
+			{"PATCH /api/v1/admin/timetable/{id}", model.RoleAdmin, timetableHandler.Update},
+			{"DELETE /api/v1/admin/timetable/{id}", model.RoleAdmin, timetableHandler.Delete},
+			{"GET /api/v1/teacher/timetable/today", model.RoleTeacher, timetableHandler.TeacherToday},
+			{"GET /api/v1/teacher/timetable", model.RoleTeacher, timetableHandler.TeacherWeek},
+			{"GET /api/v1/student/timetable", model.RoleStudent, timetableHandler.StudentWeek},
+			{"GET /api/v1/student/timetable/today", model.RoleStudent, timetableHandler.StudentToday},
+		} {
+			mux.Handle(route.pattern, authenticate(middleware.RequireRole(route.role)(route.handle)))
+		}
+	}
+	if notificationHandler != nil {
+		for _, route := range []struct {
+			pattern string
+			handle  http.HandlerFunc
+		}{
+			{"GET /api/v1/teacher/notifications", notificationHandler.List},
+			{"GET /api/v1/teacher/notifications/unread-count", notificationHandler.UnreadCount},
+			{"PATCH /api/v1/teacher/notifications/{id}/read", notificationHandler.MarkRead},
+			{"PATCH /api/v1/teacher/notifications/read-all", notificationHandler.MarkAllRead},
+		} {
+			mux.Handle(route.pattern, authenticate(middleware.RequireRole(model.RoleTeacher)(route.handle)))
+		}
+		for _, route := range []struct {
+			pattern string
+			handle  http.HandlerFunc
+		}{
+			{"GET /api/v1/student/notifications", notificationHandler.List},
+			{"GET /api/v1/student/notifications/unread-count", notificationHandler.UnreadCount},
+			{"PATCH /api/v1/student/notifications/{id}/read", notificationHandler.MarkRead},
+			{"PATCH /api/v1/student/notifications/read-all", notificationHandler.MarkAllRead},
+		} {
+			mux.Handle(route.pattern, authenticate(middleware.RequireRole(model.RoleStudent)(route.handle)))
+		}
+	}
+	if announcementHandler != nil {
+		for _, route := range []struct {
+			pattern string
+			role    model.Role
+			handle  http.HandlerFunc
+		}{
+			{"GET /api/v1/admin/announcements", model.RoleAdmin, announcementHandler.List},
+			{"POST /api/v1/admin/announcements", model.RoleAdmin, announcementHandler.CreateDraft},
+			{"PATCH /api/v1/admin/announcements/{id}", model.RoleAdmin, announcementHandler.UpdateDraft},
+			{"POST /api/v1/admin/announcements/{id}/publish", model.RoleAdmin, announcementHandler.Publish},
+			{"DELETE /api/v1/admin/announcements/{id}", model.RoleAdmin, announcementHandler.SoftDelete},
+			{"GET /api/v1/teacher/announcements", model.RoleTeacher, announcementHandler.List},
+			{"GET /api/v1/student/announcements", model.RoleStudent, announcementHandler.ListForStudent},
+			{"POST /api/v1/teacher/announcements", model.RoleTeacher, announcementHandler.CreateDraft},
+			{"PATCH /api/v1/teacher/announcements/{id}", model.RoleTeacher, announcementHandler.UpdateDraft},
+			{"POST /api/v1/teacher/announcements/{id}/publish", model.RoleTeacher, announcementHandler.Publish},
+			{"DELETE /api/v1/teacher/announcements/{id}", model.RoleTeacher, announcementHandler.SoftDelete},
+		} {
+			mux.Handle(route.pattern, authenticate(middleware.RequireRole(route.role)(route.handle)))
+		}
+	}
 	if mediaHandler != nil {
 		mux.Handle("PUT /api/v1/admin/school-profile/logo", authenticate(middleware.RequireRole(model.RoleAdmin)(http.HandlerFunc(mediaHandler.UploadSchoolLogo))))
 		mux.Handle("DELETE /api/v1/admin/school-profile/logo", authenticate(middleware.RequireRole(model.RoleAdmin)(http.HandlerFunc(mediaHandler.DeleteSchoolLogo))))
@@ -81,6 +215,20 @@ func SetupRoutesWithMedia(
 		mux.Handle("PUT /api/v1/users/me/profile-picture", authenticate(http.HandlerFunc(mediaHandler.UploadProfilePicture)))
 		mux.Handle("GET /api/v1/users/me/profile-picture", authenticate(http.HandlerFunc(mediaHandler.DownloadProfilePicture)))
 		mux.Handle("DELETE /api/v1/users/me/profile-picture", authenticate(http.HandlerFunc(mediaHandler.DeleteProfilePicture)))
+		for _, route := range []struct {
+			pattern string
+			handler http.HandlerFunc
+		}{
+			{"PUT /api/v1/users/me/signature", mediaHandler.UploadSignature},
+			{"GET /api/v1/users/me/signature", mediaHandler.DownloadSignature},
+			{"DELETE /api/v1/users/me/signature", mediaHandler.DeleteSignature},
+		} {
+			mux.Handle(route.pattern, authenticate(
+				middleware.RequireRole(model.RoleTeacher, model.RoleAdmin)(
+					route.handler,
+				),
+			))
+		}
 	}
 
 	// User routes
@@ -129,17 +277,27 @@ func SetupRoutesWithMedia(
 		authenticate(
 			http.HandlerFunc(userHandler.Me)),
 	)
+	mux.Handle(
+		"PATCH /api/v1/teacher/profile",
+		authenticate(
+			middleware.RequireRole(model.RoleTeacher)(
+				http.HandlerFunc(userHandler.UpdateTeacherProfile),
+			),
+		),
+	)
 
-	//rbac admin role
-	for _, route := range []struct {
-		pattern string
-		handler http.HandlerFunc
-	}{
-		{"PATCH /api/v1/me/email", userHandler.ChangeEmail},
-		{"PATCH /api/v1/me/password", userHandler.ChangePassword},
-	} {
-		mux.Handle(route.pattern, authenticate(middleware.RequireRole(model.RoleAdmin)(route.handler)))
-	}
+	mux.Handle(
+		"PATCH /api/v1/me/email",
+		authenticate(middleware.RequireRole(model.RoleAdmin)(
+			http.HandlerFunc(userHandler.ChangeEmail),
+		)),
+	)
+	mux.Handle(
+		"PATCH /api/v1/me/password",
+		authenticate(middleware.RequireRole(model.RoleAdmin, model.RoleTeacher, model.RoleStudent)(
+			http.HandlerFunc(userHandler.ChangePassword),
+		)),
+	)
 
 	//rbac admin role
 	mux.Handle(
@@ -172,6 +330,12 @@ func SetupRoutesWithMedia(
 			middleware.RequireRole(model.RoleAdmin)(
 				http.HandlerFunc(userHandler.UpdateUser))),
 	)
+	mux.Handle(
+		"DELETE /api/v1/admin/users/{id}",
+		authenticate(
+			middleware.RequireRole(model.RoleAdmin)(
+				http.HandlerFunc(userHandler.DeleteUser))),
+	)
 
 	// Academic session routes
 	mux.Handle(
@@ -182,8 +346,12 @@ func SetupRoutesWithMedia(
 	)
 
 	// School Profile Settings
-	// Only authenticated, active administrators
-	// can retrieve or update the school profile.
+	// Authenticated users can read the profile for branded documents;
+	// only administrators can update it.
+	mux.Handle(
+		"GET /api/v1/school-profile",
+		authenticate(http.HandlerFunc(schoolProfileHandler.Get)),
+	)
 	for _, route := range []struct {
 		pattern string
 		handle  http.HandlerFunc
@@ -427,6 +595,7 @@ func SetupRoutesWithMedia(
 		{"GET /api/v1/admin/classes/{class_id}/subjects", model.RoleAdmin, resultHandler.Offerings},
 		{"GET /api/v1/admin/classes/{class_id}/term-configuration", model.RoleAdmin, resultHandler.TermConfiguration},
 		{"PATCH /api/v1/admin/classes/{class_id}/term-configuration", model.RoleAdmin, resultHandler.TermConfiguration},
+		{"POST /api/v1/admin/classes/{class_id}/teacher-reassignments", model.RoleAdmin, resultHandler.ReassignTermTeacher},
 		{"POST /api/v1/admin/term-initializations", model.RoleAdmin, resultHandler.InitializeTerm},
 		{"PUT /api/v1/admin/student-promotions/decisions", model.RoleAdmin, resultHandler.SavePromotionDecisions},
 		{"GET /api/v1/admin/student-promotions/decisions", model.RoleAdmin, resultHandler.ListPromotionDecisions},
@@ -440,9 +609,26 @@ func SetupRoutesWithMedia(
 		{"PATCH /api/v1/teacher/results/{result_id}", model.RoleTeacher, resultHandler.EditDraft},
 		{"GET /api/v1/teacher/result-batches", model.RoleTeacher, resultHandler.Review},
 		{"POST /api/v1/teacher/result-batches/submit", model.RoleTeacher, resultHandler.TransitionBatch},
+		{"POST /api/v1/teacher/class-results/compile", model.RoleTeacher, resultHandler.CompileClassResult},
+		{"GET /api/v1/teacher/class-results/progress", model.RoleTeacher, resultHandler.ReviewClassSubmissionProgress},
+		{"GET /api/v1/teacher/class-results/latest", model.RoleTeacher, resultHandler.ReviewLatestClassResult},
+		{"GET /api/v1/teacher/class-results/{version_id}", model.RoleTeacher, resultHandler.ReviewClassResult},
+		{"GET /api/v1/teacher/class-results/{version_id}/signatures/{signer}",
+			model.RoleTeacher, resultHandler.DownloadClassResultSignature},
+		{"POST /api/v1/teacher/class-results/remarks", model.RoleTeacher, resultHandler.SaveClassResultRemarks},
+		{"POST /api/v1/teacher/class-results/sign", model.RoleTeacher, resultHandler.SignClassResult},
 		{"GET /api/v1/admin/result-batches", model.RoleAdmin, resultHandler.Review},
 		{"POST /api/v1/admin/result-batches/approve", model.RoleAdmin, resultHandler.TransitionBatch},
 		{"POST /api/v1/admin/result-batches/reject", model.RoleAdmin, resultHandler.TransitionBatch},
+		{"POST /api/v1/admin/class-results/remarks", model.RoleAdmin, resultHandler.SaveClassResultRemarks},
+		{"GET /api/v1/admin/class-results/latest", model.RoleAdmin, resultHandler.ReviewLatestClassResult},
+		{"GET /api/v1/admin/class-results/{version_id}", model.RoleAdmin, resultHandler.ReviewClassResult},
+		{"GET /api/v1/admin/class-results/{version_id}/signatures/{signer}",
+			model.RoleAdmin, resultHandler.DownloadClassResultSignature},
+		{"GET /api/v1/student/report-card/signatures/{signer}",
+			model.RoleStudent, resultHandler.DownloadPublishedResultSignature},
+		{"POST /api/v1/admin/class-results/approve", model.RoleAdmin, resultHandler.ApproveClassResult},
+		{"POST /api/v1/admin/class-results/return", model.RoleAdmin, resultHandler.ReturnClassResult},
 		{"POST /api/v1/admin/result-publications", model.RoleAdmin, resultHandler.Publish},
 	} {
 		mux.Handle(route.pattern, authenticate(middleware.RequireRole(route.role)(route.handle)))
@@ -466,6 +652,30 @@ func SetupRoutesWithMedia(
 			),
 		),
 	)
+	mux.Handle(
+		"GET /api/v1/teacher/academic-period",
+		authenticate(
+			middleware.RequireRole(model.RoleTeacher)(
+				http.HandlerFunc(academicSessionHandler.GetTeacherActivePeriod),
+			),
+		),
+	)
+	mux.Handle(
+		"GET /api/v1/student/academic-period",
+		authenticate(
+			middleware.RequireRole(model.RoleStudent)(
+				http.HandlerFunc(academicSessionHandler.GetTeacherActivePeriod),
+			),
+		),
+	)
+	mux.Handle(
+		"GET /api/v1/student/current-class",
+		authenticate(
+			middleware.RequireRole(model.RoleStudent)(
+				http.HandlerFunc(studentEnrollmentHandler.GetStudentCurrentClass),
+			),
+		),
+	)
 
 	// Allow a logged-in student to view only their own results.
 	mux.Handle(
@@ -473,6 +683,14 @@ func SetupRoutesWithMedia(
 		authenticate(
 			middleware.RequireRole(model.RoleStudent)(
 				http.HandlerFunc(resultHandler.GetMyResults),
+			),
+		),
+	)
+	mux.Handle(
+		"GET /api/v1/student/report-card",
+		authenticate(
+			middleware.RequireRole(model.RoleStudent)(
+				http.HandlerFunc(resultHandler.GetMyReportCard),
 			),
 		),
 	)
@@ -487,12 +705,36 @@ func SetupRoutesWithMedia(
 	}{
 		{"POST /api/v1/teacher/attendance", model.RoleTeacher, attendanceHandler.Create},
 		{"GET /api/v1/teacher/attendance", model.RoleTeacher, attendanceHandler.GetTeacher},
+		{"GET /api/v1/teacher/attendance/history", model.RoleTeacher, attendanceHandler.GetTeacherHistory},
 		{"GET /api/v1/student/attendance", model.RoleStudent, attendanceHandler.GetStudent},
 		{"GET /api/v1/admin/attendance", model.RoleAdmin, attendanceHandler.GetAdmin},
 		{"GET /api/v1/teacher/classes", model.RoleTeacher, attendanceHandler.GetClasses},
 		{"GET /api/v1/teacher/classes/{class_id}/students", model.RoleTeacher, attendanceHandler.GetRoster},
 	} {
 		mux.Handle(route.pattern, authenticate(middleware.RequireRole(route.role)(route.handle)))
+	}
+	// My Students uses dedicated responses and current assignment permissions.
+	for _, route := range []struct {
+		pattern string
+		handle  http.HandlerFunc
+	}{
+		{
+			"GET /api/v1/teacher/my-students/classes",
+			studentEnrollmentHandler.GetTeacherStudentClasses,
+		},
+		{
+			"GET /api/v1/teacher/my-students/classes/{class_id}/students",
+			studentEnrollmentHandler.GetTeacherStudentRoster,
+		},
+		{
+			"GET /api/v1/teacher/my-students/classes/{class_id}/students/export",
+			studentEnrollmentHandler.ExportTeacherStudents,
+		},
+	} {
+		mux.Handle(
+			route.pattern,
+			authenticate(middleware.RequireRole(model.RoleTeacher)(route.handle)),
+		)
 	}
 	return httpresponse.Router(mux)
 }

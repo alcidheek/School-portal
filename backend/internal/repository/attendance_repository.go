@@ -11,6 +11,7 @@ import (
 )
 
 var ErrDuplicateAttendance = errors.New("attendance already exists for a submitted student/date")
+var ErrAttendancePolicy = errors.New("attendance date or academic period is not eligible")
 
 type AttendanceRepository struct{ db *sql.DB }
 
@@ -26,11 +27,36 @@ func (r *AttendanceRepository) CreateBatch(ctx context.Context, records []model.
 	if len(records) == 0 {
 		return ErrResultWorkflowConflict
 	}
+	// Keep the lifecycle lock before the academic configuration lock, matching
+	// lifecycle deletion and preventing period changes during policy validation.
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, model.AcademicLifecycleLockKey); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(6006001)`); err != nil {
 		return err
 	}
-	var count int
 	first := records[0]
+	var eligible bool
+	if err = tx.QueryRowContext(ctx, `
+        SELECT EXISTS (
+            SELECT 1
+            FROM academic_sessions s
+            JOIN terms t ON t.academic_session_id = s.id
+            WHERE s.id = $1 AND s.is_active
+              AND t.id = $2 AND t.is_active
+              AND $3::date BETWEEN t.start_date AND t.end_date
+              AND $3::date <=
+                  (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::date
+              AND EXTRACT(ISODOW FROM $3::date) BETWEEN 1 AND 5
+        )`,
+		first.AcademicSessionID, first.TermID, first.Date,
+	).Scan(&eligible); err != nil {
+		return err
+	}
+	if !eligible {
+		return ErrAttendancePolicy
+	}
+	var count int
 	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM student_enrollments WHERE class_id=$1 AND academic_session_id=$2 AND term_id=$3`, first.ClassID, first.AcademicSessionID, first.TermID).Scan(&count); err != nil {
 		return err
 	}
@@ -103,6 +129,41 @@ func (r *AttendanceRepository) GetByClass(
 	}
 
 	return records, rows.Err()
+}
+
+// GetHistoryByClass summarizes submitted attendance dates for one class period.
+func (r *AttendanceRepository) GetHistoryByClass(
+	ctx context.Context,
+	classID, sessionID, termID uuid.UUID,
+) ([]model.AttendanceHistoryEntry, error) {
+	query := `
+        SELECT to_char(date, 'YYYY-MM-DD'),
+               COUNT(*) FILTER (WHERE status = 'PRESENT'),
+               COUNT(*) FILTER (WHERE status = 'ABSENT')
+        FROM attendance
+        WHERE class_id = $1
+          AND academic_session_id = $2
+          AND term_id = $3
+        GROUP BY date
+        ORDER BY date DESC
+    `
+
+	rows, err := r.db.QueryContext(ctx, query, classID, sessionID, termID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	history := make([]model.AttendanceHistoryEntry, 0)
+	for rows.Next() {
+		var entry model.AttendanceHistoryEntry
+		if err := rows.Scan(&entry.Date, &entry.Present, &entry.Absent); err != nil {
+			return nil, err
+		}
+		history = append(history, entry)
+	}
+
+	return history, rows.Err()
 }
 
 // Get one student's attendance. The service supplies the authenticated student ID.

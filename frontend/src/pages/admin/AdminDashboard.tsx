@@ -28,6 +28,22 @@ import {
   type SchoolClass,
   type Subject,
 } from "../../services/adminService";
+import {
+  getAttendance,
+  type AttendanceRecord,
+} from "../../services/attendanceService";
+
+function schoolToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
 
 function formatTermName(name?: string) {
   if (!name) return "No Active Term";
@@ -50,6 +66,9 @@ function AdminDashboard() {
     []
   );
   const [activeTerm, setActiveTerm] = useState<AcademicTerm | null>(null);
+  const [todayAttendance, setTodayAttendance] = useState<AttendanceRecord[]>([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(true);
+  const [attendanceAnimationProgress, setAttendanceAnimationProgress] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -96,6 +115,27 @@ function AdminDashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadTodayAttendance() {
+      try {
+        const records = await getAttendance({ date: schoolToday() });
+        if (active) setTodayAttendance(records);
+      } catch (error) {
+        console.error("Failed to load today's attendance:", error);
+        if (active) setTodayAttendance([]);
+      } finally {
+        if (active) setAttendanceLoading(false);
+      }
+    }
+
+    void loadTodayAttendance();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activeSession = academicSessions.find((session) => session.is_active);
 
   const studentCount = useMemo(
@@ -108,20 +148,67 @@ function AdminDashboard() {
     [users]
   );
 
-  const attendanceSummary = {
-    present: 0,
-    absent: 0,
+  const attendanceSummary = useMemo(
+    () => ({
+      present: todayAttendance.filter((record) => record.status === "PRESENT").length,
+      absent: todayAttendance.filter((record) => record.status === "ABSENT").length,
+    }),
+    [todayAttendance]
+  );
 
-  };
-
-const totalAttendance =
-  attendanceSummary.present + attendanceSummary.absent;
+  const totalAttendance = attendanceSummary.present + attendanceSummary.absent;
 
 
   const attendancePercent =
     totalAttendance > 0
       ? Math.round((attendanceSummary.present / totalAttendance) * 100)
       : 0;
+
+  useEffect(() => {
+    if (attendanceLoading) return;
+
+    const hasAttendance = totalAttendance > 0;
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    if (!hasAttendance || attendanceSummary.present === 0 || reducedMotion) {
+      setAttendanceAnimationProgress(hasAttendance ? 1 : 0);
+      return;
+    }
+
+    const duration = 1200;
+    let frame = 0;
+    let startTime: number | null = null;
+
+    const animate = (timestamp: number) => {
+      if (startTime === null) startTime = timestamp;
+      const linearProgress = Math.min((timestamp - startTime) / duration, 1);
+      const easedProgress = 1 - (1 - linearProgress) ** 3;
+      setAttendanceAnimationProgress(easedProgress);
+
+      if (linearProgress < 1) {
+        frame = requestAnimationFrame(animate);
+      }
+    };
+
+    setAttendanceAnimationProgress(0);
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [
+    attendanceLoading,
+    attendancePercent,
+    attendanceSummary.present,
+    totalAttendance,
+  ]);
+
+  const presentRingStop = totalAttendance
+    ? (attendanceSummary.present / totalAttendance) * attendanceAnimationProgress * 100
+    : 0;
+  const submittedRingStop = attendanceAnimationProgress * 100;
+  const displayedAttendancePercent = Math.round(
+    attendancePercent * attendanceAnimationProgress
+  );
 
 
 const quickActions = [
@@ -219,7 +306,7 @@ const quickActions = [
           }
           icon={CalendarCheck2}
           iconClassName="stat-icon-teal"
-          loading={false}
+          loading={attendanceLoading}
         />
       </section>
 
@@ -240,14 +327,14 @@ const quickActions = [
               className="attendance-ring"
               style={{
                 background: `conic-gradient(
-                  #19d3a7 0% ${attendanceSummary.present ? (attendanceSummary.present / totalAttendance) * 100 : 0}%,
-                  #f4b740 ${attendanceSummary.present ? (attendanceSummary.present / totalAttendance) * 100 : 0}% ${totalAttendance ? ((attendanceSummary.present + attendanceSummary.absent) / totalAttendance) * 100 : 0}%,
-                  #4aa4ff ${totalAttendance ? ((attendanceSummary.present + attendanceSummary.absent) / totalAttendance) * 100 : 0}% 100%
+                  #19d3a7 0% ${presentRingStop}%,
+                  #f4b740 ${presentRingStop}% ${submittedRingStop}%,
+                  #4aa4ff ${submittedRingStop}% 100%
                 )`,
               }}
             >
               <div className="attendance-ring__inner">
-                <strong>{attendancePercent}%</strong>
+                <strong>{displayedAttendancePercent}%</strong>
                 <span>Present Today</span>
               </div>
             </div>

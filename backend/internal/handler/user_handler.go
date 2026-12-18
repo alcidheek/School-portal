@@ -47,13 +47,14 @@ func (h *UserHandler) RegisterUser(
 		r.Context(),
 		actorID,
 		service.RegisterUserRequest{
-			FullName:      req.FullName,
-			Email:         req.Email,
-			Phone:         req.Phone,
-			Password:      req.Password,
-			Role:          req.Role,
-			GuardianName:  req.GuardianName,
-			GuardianPhone: req.GuardianPhone,
+			StudentProfile: req.StudentProfile,
+			FullName:       req.FullName,
+			Email:          req.Email,
+			Phone:          req.Phone,
+			Password:       req.Password,
+			Role:           req.Role,
+			GuardianName:   req.GuardianName,
+			GuardianPhone:  req.GuardianPhone,
 		},
 	)
 
@@ -133,6 +134,10 @@ func (h *UserHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) GetUserByID(w http.ResponseWriter, r *http.Request) {
+	actorID, ok := authenticatedUserID(w, r)
+	if !ok {
+		return
+	}
 	userID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
 		httpresponse.Error(w, "invalid user id", http.StatusBadRequest)
@@ -145,8 +150,23 @@ func (h *UserHandler) GetUserByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var response any = user
+	if user.Role == model.RoleStudent {
+		profile, err := h.userService.GetStudentProfile(r.Context(), actorID, userID)
+		if err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		response = struct {
+			*model.User
+			*model.StudentProfile
+		}{user, profile}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(user)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	json.NewEncoder(w).Encode(response)
 }
 
 func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
@@ -171,5 +191,22 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
+	actorID, ok := authenticatedUserID(w, r)
+	if !ok {
+		return
+	}
+	userID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		httpresponse.Error(w, "invalid user id", http.StatusBadRequest)
+		return
+	}
+	if err := h.userService.DeleteUserAsAdmin(r.Context(), actorID, userID); err != nil {
+		writeServiceError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

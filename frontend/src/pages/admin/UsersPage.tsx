@@ -1,5 +1,6 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   GraduationCap,
@@ -11,7 +12,8 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 
-import { getUsers, type AdminUser } from "../../services/adminService";
+import { deleteUser, getUsers, getUserDetails, updateUser, type AdminUser, type AdminUserDetails } from "../../services/adminService";
+import { GUARDIAN_RELATIONSHIPS, STUDENT_GENDERS, normalizeStudentProfileForm, studentToday } from "../../services/studentProfileForm";
 import "./UsersPage.css";
 
 const PAGE_SIZE = 5;
@@ -27,6 +29,47 @@ function UsersPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [openMenu, setOpenMenu] = useState<{ user: AdminUser; x: number; y: number } | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const [dialogUser, setDialogUser] = useState<AdminUserDetails | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [formError, setFormError] = useState("");
+  const menuRef = useRef<HTMLDivElement>(null);
+  const editFormRef = useRef<HTMLFormElement>(null);
+
+  async function openEdit(user: AdminUser) {
+    setOpenMenu(null);
+    setDetailsLoading(true);
+    setFormError("");
+    try {
+      const details = await getUserDetails(user.id);
+      setDialogUser(details);
+      setDialog("edit");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Unable to load user details.");
+    } finally {
+      setDetailsLoading(false);
+    }
+  }
+
+  async function refreshUsers() {
+    const data = await getUsers();
+    setUsers(data);
+    setCurrentPage((page) => Math.min(page, Math.max(1, Math.ceil(data.length / PAGE_SIZE))));
+  }
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const outside = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpenMenu(null);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpenMenu(null); };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("mousedown", outside); document.removeEventListener("keydown", escape); };
+  }, [openMenu]);
 
   useEffect(() => {
     let active = true;
@@ -358,9 +401,14 @@ function UsersPage() {
                       <button
                         type="button"
                         className="user-action-button"
-                        title="User actions coming soon"
-                        aria-label={`Actions for ${user.full_name} are not available yet`}
-                        disabled
+                        title="User actions"
+                        aria-label={`Actions for ${user.full_name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={openMenu?.user.id === user.id}
+                        onClick={(event) => {
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          setOpenMenu({ user, x: rect.right, y: rect.bottom + 4 });
+                        }}
                       >
                         <MoreHorizontal size={20} aria-hidden="true" />
                       </button>
@@ -423,6 +471,66 @@ function UsersPage() {
           </div>
         )}
       </section>
+      {notice && <div className="users-toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
+      {openMenu && createPortal(
+        <div className="user-actions-menu" role="menu" ref={menuRef} style={{ left: Math.min(openMenu.x - 170, window.innerWidth - 180), top: Math.min(openMenu.y, window.innerHeight - 100) }}>
+          <button role="menuitem" disabled={detailsLoading} onClick={() => void openEdit(openMenu.user)}>Edit User</button>
+          <button role="menuitem" className="danger" onClick={() => { setDialogUser(openMenu.user); setDialog("delete"); setFormError(""); setOpenMenu(null); }}>Delete User</button>
+        </div>, document.body
+      )}
+      {dialog && dialogUser && createPortal(
+        <div className="user-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setDialog(null); }}>
+          <section className="user-dialog" role="dialog" aria-modal="true" aria-labelledby="user-dialog-title">
+            {dialog === "edit" ? <>
+              <h2 id="user-dialog-title">Edit User</h2>
+              <form ref={editFormRef} onSubmit={async (event) => {
+                event.preventDefault(); if (saving || !dialogUser) return;
+                const data = new FormData(event.currentTarget);
+                const full_name = String(data.get("full_name") ?? "").trim();
+                const email = String(data.get("email") ?? "").trim();
+                const phone = String(data.get("phone") ?? "").trim();
+                const guardian_name = String(data.get("guardian_name") ?? "").trim();
+                const guardian_phone = String(data.get("guardian_phone") ?? "").trim();
+                const validPhone = (value: string) => value.length <= 20 && /^\+?[0-9 ()-]+$/.test(value) && (value.match(/[0-9]/g)?.length ?? 0) >= 7 && (value.match(/[0-9]/g)?.length ?? 0) <= 15;
+                if (!full_name || full_name.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPhone(phone) || (dialogUser.role === "STUDENT" && (!guardian_name || guardian_name.length > 255 || !validPhone(guardian_phone)))) { setFormError("Enter a valid name, email, phone number, and required student guardian details."); return; }
+                setSaving(true); setFormError("");
+                try {
+                  const profile = dialogUser.role === "STUDENT" ? normalizeStudentProfileForm({
+                    date_of_birth: String(data.get("date_of_birth") ?? ""),
+                    gender: String(data.get("gender") ?? ""),
+                    home_address: String(data.get("home_address") ?? ""),
+                    guardian_relationship: String(data.get("guardian_relationship") ?? ""),
+                    guardian_email: String(data.get("guardian_email") ?? ""),
+                  }, false) : {};
+                  await updateUser(dialogUser.id, { ...profile, full_name, email, phone, is_active: data.get("is_active") === "on", ...(dialogUser.role === "STUDENT" ? { guardian_name, guardian_phone } : {}) }); await refreshUsers(); setDialog(null); setNotice("User updated successfully."); }
+                catch (err) { setFormError(err instanceof Error ? err.message : "Failed to update user."); }
+                finally { setSaving(false); }
+              }}>
+                <label>Full name<input name="full_name" required maxLength={255} defaultValue={dialogUser.full_name} /></label>
+                <label>Email<input name="email" type="email" required defaultValue={dialogUser.email} /></label>
+                <label>Phone<input name="phone" required maxLength={20} defaultValue={dialogUser.phone} /></label>
+                {dialogUser.role === "STUDENT" && <><label>Guardian name<input name="guardian_name" required maxLength={255} defaultValue={dialogUser.guardian_name ?? ""} /></label><label>Guardian phone<input name="guardian_phone" required maxLength={20} defaultValue={dialogUser.guardian_phone ?? ""} /></label></>}
+                {dialogUser.role === "STUDENT" && <>
+                  <h3>Student personal information</h3>
+                  <label>Date of birth<input name="date_of_birth" type="date" max={studentToday()} defaultValue={dialogUser.date_of_birth?.slice(0, 10) ?? ""} /></label>
+                  <label>Gender<select name="gender" defaultValue={dialogUser.gender ?? ""}><option value="">Select gender</option>{STUDENT_GENDERS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</select></label>
+                  <label>Home address<textarea name="home_address" maxLength={2000} rows={3} defaultValue={dialogUser.home_address ?? ""} /></label>
+                  <label>Guardian relationship<select name="guardian_relationship" defaultValue={dialogUser.guardian_relationship ?? ""}><option value="">Select relationship</option>{GUARDIAN_RELATIONSHIPS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</select></label>
+                  <label>Guardian email<input name="guardian_email" type="email" maxLength={255} defaultValue={dialogUser.guardian_email ?? ""} /></label>
+                </>}
+                <label className="user-active-field"><input name="is_active" type="checkbox" defaultChecked={dialogUser.is_active} /> Active account</label>
+                {formError && <p className="user-dialog-error" role="alert">{formError}</p>}
+                <div className="user-dialog-actions"><button type="button" disabled={saving} onClick={() => setDialog(null)}>Cancel</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button></div>
+              </form>
+            </> : <>
+              <h2 id="user-dialog-title">Delete User</h2>
+              <p>Are you sure you want to delete <strong>{dialogUser.full_name}</strong>? This cannot be undone.</p>
+              {formError && <p className="user-dialog-error" role="alert">{formError}</p>}
+              <div className="user-dialog-actions"><button disabled={saving} onClick={() => setDialog(null)}>Cancel</button><button className="danger-button" disabled={saving} onClick={async () => { if (saving) return; setSaving(true); setFormError(""); try { await deleteUser(dialogUser.id); await refreshUsers(); setSelectedUsers((ids) => ids.filter((id) => id !== dialogUser.id)); setDialog(null); setNotice("User deleted successfully."); } catch (err) { setFormError(err instanceof Error ? err.message : "Failed to delete user."); } finally { setSaving(false); } }}>{saving ? "Deleting…" : "Delete user"}</button></div>
+            </>}
+          </section>
+        </div>, document.body
+      )}
     </main>
   );
 }

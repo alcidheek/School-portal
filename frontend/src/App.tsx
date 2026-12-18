@@ -24,10 +24,28 @@ import Settings from "./pages/admin/Settings";
 // Results
 import ResultWorkflow from "./pages/results/ResultWorkflow";
 import PublishedResults from "./pages/results/PublishedResults";
+import ClassResultReview from "./pages/results/ClassResultReview";
 
 // Teacher and Student dashboards
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
+import TeacherAttendance from "./pages/teacher/TeacherAttendance";
+import TeacherNotifications from "./pages/teacher/TeacherNotifications";
+import TeacherAnnouncements from "./pages/teacher/TeacherAnnouncements";
+import TeacherProfile from "./pages/teacher/TeacherProfile";
+import TeacherTimetable from "./pages/teacher/TeacherTimetable";
+import TeacherStudents from "./pages/teacher/TeacherStudents";
+import TeacherSubjects from "./pages/teacher/TeacherSubjects";
+import TeacherClasses from "./pages/teacher/TeacherClasses";
 import StudentDashboard from "./pages/student/StudentDashboard";
+import StudentAttendance from "./pages/student/StudentAttendance";
+import StudentTimetable from "./pages/student/StudentTimetable";
+import StudentAnnouncements from "./pages/student/StudentAnnouncements";
+import StudentProfile from "./pages/student/StudentProfile";
+import StudentLayout from "./components/student/StudentLayout";
+import Timetable from "./pages/admin/Timetable";
+import TeacherLayout from "./components/teacher/TeacherLayout";
+
+import Announcements from "./pages/admin/Announcements";
 
 function App() {
   return (
@@ -89,6 +107,16 @@ function App() {
             />
 
             <Route
+  path="timetable"
+  element={<Timetable />}
+/>
+
+<Route
+  path="announcements"
+  element={<Announcements/>}
+/>
+
+            <Route
               path="academic-sessions"
               element={<AcademicSessions />}
             />
@@ -101,6 +129,11 @@ function App() {
             <Route
               path="results"
               element={<ResultWorkflow />}
+            />
+
+            <Route
+              path="class-result-review"
+              element={<ClassResultReview role="admin" />}
             />
 
             {/* SETTINGS */}
@@ -122,34 +155,85 @@ function App() {
               }
             />
           </Route>
+
+          
         </Route>
 
         {/* TEACHER ROUTES */}
 
-        <Route element={<RoleGuard role="TEACHER" />}>
-          <Route
-            path="/teacher/dashboard"
-            element={<TeacherDashboard />}
-          />
+        {/* TEACHER ROUTES */}
 
-          <Route
-            path="/teacher/results"
-            element={<ResultWorkflow teacher />}
-          />
-        </Route>
+<Route element={<RoleGuard role="TEACHER" />}>
+  <Route path="/teacher" element={<TeacherLayout />}>
+    <Route index element={<Navigate to="dashboard" replace />} />
 
+    <Route
+      path="dashboard"
+      element={<TeacherDashboard />}
+    />
+
+    <Route
+      path="profile"
+      element={<TeacherProfile />}
+    />
+
+    <Route
+      path="attendance"
+      element={<TeacherAttendance />}
+    />
+
+    <Route
+      path="timetable"
+      element={<TeacherTimetable />}
+    />
+
+    <Route
+      path="students"
+      element={<TeacherStudents />}
+    />
+
+    <Route
+      path="classes"
+      element={<TeacherClasses />}
+    />
+
+    <Route
+      path="subjects"
+      element={<TeacherSubjects />}
+    />
+
+    <Route
+      path="notifications"
+      element={<TeacherNotifications />}
+    />
+
+    <Route
+      path="announcements"
+      element={<TeacherAnnouncements />}
+    />
+
+    <Route
+      path="results"
+      element={<ResultWorkflow teacher />}
+    />
+
+    <Route
+      path="class-result-review"
+      element={<ClassResultReview role="teacher" />}
+    />
+  </Route>
+</Route>
         {/* STUDENT ROUTES */}
 
         <Route element={<RoleGuard role="STUDENT" />}>
-          <Route
-            path="/student/dashboard"
-            element={<StudentDashboard />}
-          />
-
-          <Route
-            path="/student/results"
-            element={<PublishedResults />}
-          />
+          <Route path="/student" element={<StudentLayout />}>
+            <Route path="dashboard" element={<StudentDashboard />} />
+            <Route path="results" element={<PublishedResults />} />
+            <Route path="attendance" element={<StudentAttendance />} />
+            <Route path="timetable" element={<StudentTimetable />} />
+            <Route path="announcements" element={<StudentAnnouncements />} />
+            <Route path="profile" element={<StudentProfile />} />
+          </Route>
         </Route>
       </Routes>
     </>

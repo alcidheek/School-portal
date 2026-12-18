@@ -1,17 +1,60 @@
-import { useEffect, useState } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
-import { resultRequest } from '../services/resultService.ts';
 
-export default function RoleGuard({ role }: { role: 'ADMIN' | 'TEACHER' | 'STUDENT' }) {
-  const [state, setState] = useState('loading');
+import { useEffect, useState } from "react";
+import { Navigate, Outlet } from "react-router-dom";
+import { resultRequest } from "../services/resultService.ts";
+
+type UserRole = "ADMIN" | "TEACHER" | "STUDENT";
+type GuardState = "loading" | "allowed" | "forbidden";
+
+type RoleGuardProps = {
+  role: UserRole;
+};
+
+export default function RoleGuard({ role }: RoleGuardProps) {
+  const [state, setState] = useState<GuardState>("loading");
+
   useEffect(() => {
     let active = true;
-    resultRequest<{ role: string }>('me').then((account) => {
-      if (active) setState(account.role === role ? 'allowed' : 'forbidden');
-    }).catch(() => { if (active) setState('forbidden'); });
-    return () => { active = false; };
+
+    // Verify the authenticated user's role from the backend.
+    async function verifyAccount() {
+      setState("loading");
+
+      try {
+        const account = await resultRequest<{ role: string }>("me");
+
+        if (!active) return;
+
+        if (account.role === role) {
+          setState("allowed");
+        } else {
+          setState("forbidden");
+        }
+      } catch {
+        if (!active) return;
+
+        setState("forbidden");
+      }
+    }
+
+    void verifyAccount();
+
+    return () => {
+      active = false;
+    };
   }, [role]);
-  if (state === 'loading') return <p role="status">Checking your account…</p>;
-  if (state !== 'allowed') return <Navigate to="/" replace />;
+
+  if (state === "loading") {
+    return (
+      <p role="status">
+        Checking your account…
+      </p>
+    );
+  }
+
+  if (state === "forbidden") {
+    return <Navigate to="/" replace />;
+  }
+
   return <Outlet />;
 }

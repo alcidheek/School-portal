@@ -156,3 +156,44 @@ func (h *ResultHandler) GetMyResults(w http.ResponseWriter, r *http.Request) {
 		"results": results,
 	})
 }
+
+func (h *ResultHandler) GetMyReportCard(w http.ResponseWriter, r *http.Request) {
+	studentIDString, ok := r.Context().Value(middleware.UserIDKey).(string)
+	if !ok {
+		httpresponse.Error(w, "student identity not found", http.StatusUnauthorized)
+		return
+	}
+	studentID, err := uuid.Parse(studentIDString)
+	if err != nil || studentID == uuid.Nil {
+		httpresponse.Error(w, "invalid student identity", http.StatusUnauthorized)
+		return
+	}
+	academicSessionID, err := uuid.Parse(r.URL.Query().Get("academic_session_id"))
+	if err != nil || academicSessionID == uuid.Nil {
+		httpresponse.Error(w, "valid academic_session_id query parameter is required", http.StatusBadRequest)
+		return
+	}
+	termID, err := uuid.Parse(r.URL.Query().Get("term_id"))
+	if err != nil || termID == uuid.Nil {
+		httpresponse.Error(w, "valid term_id query parameter is required", http.StatusBadRequest)
+		return
+	}
+	var classIDs []uuid.UUID
+	if classIDParam := r.URL.Query().Get("class_id"); classIDParam != "" {
+		classID, parseErr := uuid.Parse(classIDParam)
+		if parseErr != nil || classID == uuid.Nil {
+			httpresponse.Error(w, "valid class_id query parameter is required", http.StatusBadRequest)
+			return
+		}
+		classIDs = append(classIDs, classID)
+	}
+	card, err := h.resultService.GetPublishedClassReportCard(
+		r.Context(), studentID, academicSessionID, termID, classIDs...,
+	)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"report_card": card})
+}

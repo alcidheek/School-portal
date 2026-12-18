@@ -361,6 +361,136 @@ func TestGuardianAccessAndCrossClassIsolation(t *testing.T) {
 	expectOwnershipStatus(t, f.call(t, "studentA", "GET", "/api/v1/admin/users", ""), 403)
 }
 
+func TestTeacherActiveAcademicPeriodAccess(t *testing.T) {
+	f := newOwnershipFixture(t)
+	academic := service.NewAcademicSessionService(
+		repository.NewAcademicSessionRepository(f.db),
+		repository.NewTermRepository(f.db),
+	)
+	if err := academic.Activate(context.Background(), f.ids["sessionA"]); err != nil {
+		t.Fatal(err)
+	}
+
+	path := "/api/v1/teacher/academic-period"
+	w := f.call(t, "teacherA", "GET", path, "")
+	expectOwnershipStatus(t, w, 200)
+
+	var period map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &period); err != nil {
+		t.Fatal(err)
+	}
+	if len(period) != 2 ||
+		period["academic_session_id"] != f.ids["sessionA"].String() ||
+		period["term_id"] != f.ids["termA"].String() {
+		t.Fatalf("unexpected active period response: %s", w.Body)
+	}
+
+	for _, actor := range []string{"admin", "studentA", "inactive"} {
+		expectOwnershipStatus(t, f.call(t, actor, "GET", path, ""), 403)
+	}
+	expectOwnershipStatus(t, f.call(t, "", "GET", path, ""), 401)
+}
+
+func TestStudentActiveAcademicPeriodAccess(t *testing.T) {
+	f := newOwnershipFixture(t)
+	academic := service.NewAcademicSessionService(
+		repository.NewAcademicSessionRepository(f.db),
+		repository.NewTermRepository(f.db),
+	)
+	if err := academic.Activate(context.Background(), f.ids["sessionA"]); err != nil {
+		t.Fatal(err)
+	}
+
+	path := "/api/v1/student/academic-period"
+	w := f.call(t, "studentA", "GET", path, "")
+	expectOwnershipStatus(t, w, 200)
+
+	var period map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &period); err != nil {
+		t.Fatal(err)
+	}
+	if period["academic_session_id"] != f.ids["sessionA"].String() ||
+		period["term_id"] != f.ids["termA"].String() {
+		t.Fatalf("unexpected active period response: %s", w.Body)
+	}
+
+	for _, actor := range []string{"admin", "teacherA", "inactive"} {
+		expectOwnershipStatus(t, f.call(t, actor, "GET", path, ""), 403)
+	}
+	expectOwnershipStatus(t, f.call(t, "", "GET", path, ""), 401)
+}
+
+func TestStudentCurrentClassAccess(t *testing.T) {
+	f := newOwnershipFixture(t)
+	for teacher, phone := range map[string]string{"teacherA": "+2348011111111", "teacherB": "+2348022222222"} {
+		if _, err := f.db.Exec(`UPDATE users SET phone=$1 WHERE id=$2`, phone, f.users[teacher].ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	academic := service.NewAcademicSessionService(
+		repository.NewAcademicSessionRepository(f.db),
+		repository.NewTermRepository(f.db),
+	)
+	if err := academic.Activate(context.Background(), f.ids["sessionA"]); err != nil {
+		t.Fatal(err)
+	}
+
+	path := "/api/v1/student/current-class"
+	for _, tc := range []struct {
+		actor, class, teacher, phone string
+	}{
+		{"studentA", "classA", "teacherA", "+2348011111111"},
+		{"studentB", "classB", "teacherB", "+2348022222222"},
+	} {
+		w := f.call(t, tc.actor, "GET", path, "")
+		expectOwnershipStatus(t, w, 200)
+		var current model.StudentCurrentClass
+		if err := json.Unmarshal(w.Body.Bytes(), &current); err != nil {
+			t.Fatal(err)
+		}
+		if current.Class.ID != f.ids[tc.class] ||
+			current.TermID != f.ids["termA"] ||
+			current.ClassTeacher == nil ||
+			current.ClassTeacher.ID != f.users[tc.teacher].ID ||
+			current.ClassTeacher.Phone == nil || *current.ClassTeacher.Phone != tc.phone {
+			t.Fatalf("unexpected current class for %s: %s", tc.actor, w.Body)
+		}
+		if w.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("unexpected cache policy: %s", w.Header().Get("Cache-Control"))
+		}
+	}
+	if _, err := f.db.Exec(`UPDATE users SET phone=NULL WHERE id=$1`, f.users["teacherA"].ID); err != nil {
+		t.Fatal(err)
+	}
+	w := f.call(t, "studentA", "GET", path, "")
+	expectOwnershipStatus(t, w, 200)
+	var current model.StudentCurrentClass
+	if err := json.Unmarshal(w.Body.Bytes(), &current); err != nil {
+		t.Fatal(err)
+	}
+	if current.ClassTeacher == nil || current.ClassTeacher.Phone != nil {
+		t.Fatalf("expected assigned teacher with no phone: %s", w.Body)
+	}
+	if _, err := f.db.Exec(`DELETE FROM class_teacher_assignments WHERE class_id=$1 AND academic_session_id=$2 AND term_id=$3`, f.ids["classA"], f.ids["sessionA"], f.ids["termA"]); err != nil {
+		t.Fatal(err)
+	}
+	w = f.call(t, "studentA", "GET", path, "")
+	expectOwnershipStatus(t, w, 200)
+	if err := json.Unmarshal(w.Body.Bytes(), &current); err != nil {
+		t.Fatal(err)
+	}
+	if current.ClassTeacher != nil {
+		t.Fatalf("expected no assigned teacher: %s", w.Body)
+	}
+
+	expectOwnershipStatus(t, f.call(t, "studentA", "GET",
+		path+"?student_id="+f.users["studentB"].ID.String(), ""), 400)
+	for _, actor := range []string{"admin", "teacherA"} {
+		expectOwnershipStatus(t, f.call(t, actor, "GET", path, ""), 403)
+	}
+	expectOwnershipStatus(t, f.call(t, "", "GET", path, ""), 401)
+}
+
 func TestTeacherDiscoveryLiveAccountsAndServerFailures(t *testing.T) {
 	f := newOwnershipFixture(t)
 	path := "/api/v1/teacher/classes?academic_session_id=" + f.ids["sessionA"].String() + "&term_id=" + f.ids["termA"].String() + "&teacher_id=" + f.users["teacherB"].ID.String()
